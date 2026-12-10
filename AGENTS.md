@@ -41,7 +41,9 @@ The rest of this document is good defaults, not hard rules. The developer's inst
 
 TODO(maintainer): The few destructive mistakes that are easy to make here. Be specific about the safe alternative.
 
-1. **TODO(maintainer): Hazard.** What not to do, why, and what to do instead.
+1. **Don't run `flash_full` or any flashing target from `lxr-desktop-app-main/`.** It writes to real hardware, and `flash_full` overwrites the bootloader. The port never needs to flash anything. Only build the firmware, to check it compiles.
+2. **Don't edit the firmware reference in place.** `lxr-desktop-app-main/` is the upstream source the port is checked against. Copy code into the plugin and change it there.
+3. **Don't use "LXR" or "Erica Synths" as a product name.** They are trademarks the GPL doesn't cover. See [`docs/PROJECT.md`](./docs/PROJECT.md#licence-and-naming).
 
 ## Git rules
 
@@ -72,7 +74,7 @@ See [`docs/operations/00_development.md`](./docs/operations/00_development.md) f
 
 ## Verifying
 
-- TODO(maintainer): The commands to run before handing back (tests, typecheck, lint), and which ones CI owns.
+- TODO(maintainer): The plugin's test and build commands. There is no plugin code or CI yet.
 - Follow [`docs/internals/02_testing.md`](./docs/internals/02_testing.md) for what to test and how to prove a bug fix (a test that fails before the fix). No sleeps or polling in tests.
 
 ## Pull requests
@@ -132,7 +134,8 @@ One or two sentences: what this area is responsible for.
 
 ## Where code lives
 
-- TODO(maintainer): `path/` — what it does; key patterns; doc to read first.
+- `lxr-desktop-app-main/` — upstream LXR V2 firmware (STM32, GPL-3.0), the reference for the port. Read [`01_architecture.md`](./docs/internals/01_architecture.md) for what to port and the traps (fixed 44140 Hz sample rate, 64-sample blocks, global state).
+- TODO(maintainer): where the plugin source will live.
 
 ### Internal docs by area
 
