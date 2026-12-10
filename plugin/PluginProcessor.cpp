@@ -1,6 +1,6 @@
 #include "PluginProcessor.h"
 #include "PluginEditor.h"
-#include "lexy_engine.h"
+#include "menu_bridge.h"
 
 #include <algorithm>
 #include <cmath>
@@ -103,6 +103,8 @@ void LexyProcessor::addTransportClock (int numSamples)
     const bool playing = position->getIsPlaying();
     if (playing != hostWasPlaying)
     {
+        if (playing)
+            lexy_engine_set_sync (2);
         const uint8_t msg = playing ? midiStart : midiStop;
         queue (engineConsumed, &msg, 1);
         hostWasPlaying = playing;
@@ -126,8 +128,41 @@ void LexyProcessor::addTransportClock (int numSamples)
     }
 }
 
+void LexyProcessor::post (const EngineCommand& command)
+{
+    const auto scope = commandFifo.write (1);
+    if (scope.blockSize1 > 0)
+        commands[(size_t) scope.startIndex1] = command;
+}
+
+void LexyProcessor::applyCommands()
+{
+    const auto scope = commandFifo.read (commandFifo.getNumReady());
+    const auto apply = [this] (int start, int count)
+    {
+        for (int i = start; i < start + count; ++i)
+        {
+            const auto& c = commands[(size_t) i];
+            switch (c.type)
+            {
+                case EngineCommand::Nudge: lexy_menu_nudge (c.a, c.b, c.c, c.value); break;
+                case EngineCommand::ToggleStep: lexy_engine_toggle_step (c.a, c.b, c.c); break;
+                case EngineCommand::SelectTrack: lexy_engine_select_track (c.a); break;
+                case EngineCommand::Trigger: lexy_engine_trigger (c.a, c.b); break;
+                case EngineCommand::Mute: lexy_engine_set_mute (c.a, c.b); break;
+                case EngineCommand::SelectPattern: lexy_engine_select_pattern (c.a); break;
+                case EngineCommand::Play: lexy_engine_play (c.a); break;
+            }
+        }
+    };
+    apply (scope.startIndex1, scope.blockSize1);
+    apply (scope.startIndex2, scope.blockSize2);
+}
+
 void LexyProcessor::renderEngineBlock()
 {
+    applyCommands();
+
     // Events land on the first engine block that starts at or after them, like the hardware,
     // which also applies incoming MIDI between 64-sample blocks.
     const double blockEnd = engineRendered + LEXY_BLOCK;
@@ -146,6 +181,14 @@ void LexyProcessor::renderEngineBlock()
         pending[3].push_back (st2[i * 2 + 1] / 32768.0f);
     }
     engineRendered = blockEnd;
+
+    auto& snap = snapshots.back();
+    lexy_engine_status (&snap.status);
+    const auto numParams = std::min<size_t> (lexy_engine_num_params(), snap.params.size());
+    for (size_t i = 0; i < numParams; ++i)
+        snap.params[i] = lexy_engine_param ((uint16_t) i);
+    snap.hostPlaying = hostWasPlaying;
+    snapshots.publish();
 }
 
 void LexyProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi)
@@ -196,6 +239,14 @@ void LexyProcessor::getStateInformation (juce::MemoryBlock& destData)
 {
     juce::ValueTree state ("LexyII");
     state.setProperty ("cardFolder", cardFolder.getFullPathName(), nullptr);
+    if (owner)
+    {
+        juce::MemoryBlock engineState (lexy_engine_state_size());
+        suspendProcessing (true);
+        lexy_engine_save_state (static_cast<uint8_t*> (engineState.getData()));
+        suspendProcessing (false);
+        state.setProperty ("engine", engineState, nullptr);
+    }
     juce::MemoryOutputStream out (destData, false);
     state.writeToStream (out);
 }
@@ -206,7 +257,15 @@ void LexyProcessor::setStateInformation (const void* data, int sizeInBytes)
     if (! state.isValid())
         return;
     const auto path = state.getProperty ("cardFolder").toString();
-    setCardFolder (path.isEmpty() ? juce::File() : juce::File (path));
+    cardFolder = path.isEmpty() ? juce::File() : juce::File (path);
+    if (! owner)
+        return;
+
+    suspendProcessing (true);
+    bootEngine();
+    if (const auto* engineState = state.getProperty ("engine").getBinaryData())
+        lexy_engine_load_state (static_cast<const uint8_t*> (engineState->getData()), engineState->getSize());
+    suspendProcessing (false);
 }
 
 juce::AudioProcessorEditor* LexyProcessor::createEditor()

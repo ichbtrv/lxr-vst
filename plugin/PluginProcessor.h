@@ -1,8 +1,47 @@
 #pragma once
 
+#include "lexy_engine.h"
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <array>
+#include <atomic>
 #include <vector>
+
+// One engine command from the UI, applied on the audio thread before the next engine block.
+struct EngineCommand
+{
+    enum Type : uint8_t { Nudge, ToggleStep, SelectTrack, Trigger, Mute, SelectPattern, Play };
+    Type type;
+    uint8_t a = 0, b = 0, c = 0;
+    int16_t value = 0;
+};
+
+// What the UI shows, copied from the engine after every engine block.
+struct EngineSnapshot
+{
+    LexyStatus status {};
+    std::array<uint8_t, 512> params {};
+    bool hostPlaying = false;
+};
+
+// Single-writer, single-reader triple buffer: the audio thread publishes, the message thread reads.
+class SnapshotBuffer
+{
+public:
+    EngineSnapshot& back() { return buffers[backIndex]; }
+    void publish() { backIndex = middle.exchange ((uint8_t) (backIndex | freshBit)) & indexMask; }
+    const EngineSnapshot& read()
+    {
+        if (middle.load() & freshBit)
+            frontIndex = middle.exchange (frontIndex) & indexMask;
+        return buffers[frontIndex];
+    }
+
+private:
+    static constexpr uint8_t freshBit = 4, indexMask = 3;
+    std::array<EngineSnapshot, 3> buffers;
+    std::atomic<uint8_t> middle { 1 };
+    uint8_t backIndex = 0, frontIndex = 2;
+};
 
 class LexyProcessor final : public juce::AudioProcessor
 {
@@ -41,6 +80,10 @@ public:
     // The engine is global C state, so only the first instance in a process owns it.
     bool ownsEngine() const { return owner; }
 
+    // Message thread only.
+    void post (const EngineCommand& command);
+    const EngineSnapshot& snapshot() { return snapshots.read(); }
+
 private:
     struct TimedBytes
     {
@@ -52,6 +95,7 @@ private:
     void bootEngine();
     void queue (double engineTime, const uint8_t* bytes, int size);
     void addTransportClock (int numSamples);
+    void applyCommands();
     void renderEngineBlock();
 
     bool owner = false;
@@ -65,12 +109,17 @@ private:
     std::array<juce::WindowedSincInterpolator, 4> resamplers;
     std::vector<float> scratch;
 
-    // Engine time (in engine samples) of the next block to render and of the next host sample.
     double engineRendered = 0.0;
     double engineConsumed = 0.0;
     std::vector<TimedBytes> events;
 
     bool hostWasPlaying = false;
+
+    static constexpr int commandCapacity = 256;
+    juce::AbstractFifo commandFifo { commandCapacity };
+    std::array<EngineCommand, commandCapacity> commands;
+
+    SnapshotBuffer snapshots;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (LexyProcessor)
 };

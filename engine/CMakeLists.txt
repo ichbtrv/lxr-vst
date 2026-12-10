@@ -8,7 +8,6 @@ add_library(lexy_engine STATIC
     ${FW}/frontPanelParser.c
     ${FW}/menu/Cc2Text.c
     ${FW}/menu/copyClearTools.c
-    ${FW}/menu/menu.c
     ${FW}/Preset/initKit.c
     ${FW}/Preset/presetManager.c
     ${FW}/Soundengine/FIFO.c
@@ -21,7 +20,6 @@ add_library(lexy_engine STATIC
     ${FW}/Soundengine/MIDI/ParameterArray.c
     ${FW}/Soundengine/Sequencer/clockSync.c
     ${FW}/Soundengine/Sequencer/EuklidGenerator.c
-    ${FW}/Soundengine/Sequencer/sequencer.c
     ${FW}/Soundengine/DSPAudio/1PoleLp.c
     ${FW}/Soundengine/DSPAudio/automationNode.c
     ${FW}/Soundengine/DSPAudio/BufferTools.c
@@ -58,7 +56,9 @@ add_library(lexy_engine STATIC
     ${FW}/Soundengine/DSPAudio/FX/VerbTools/VerbModDelay.c
     shim/ff_stdio.c
     shim/hardware_stubs.c
-    host/lexy_engine.c)
+    host/lexy_engine.c
+    host/menu_bridge.c
+    host/sequencer_bridge.c)
 
 target_include_directories(lexy_engine
     PUBLIC host
@@ -79,6 +79,10 @@ target_link_libraries(lexy_render PRIVATE lexy_engine)
 add_executable(lexy_sync_test tools/lexy_sync_test.c)
 target_link_libraries(lexy_sync_test PRIVATE lexy_engine)
 add_test(NAME sequencer_follows_midi_clock COMMAND lexy_sync_test)
+
+add_executable(lexy_edit_test tools/lexy_edit_test.c)
+target_link_libraries(lexy_edit_test PRIVATE lexy_engine)
+add_test(NAME editing_api COMMAND lexy_edit_test)
 
 add_test(NAME engine_renders_audio
     COMMAND lexy_render ${CMAKE_CURRENT_BINARY_DIR}/smoke.wav)

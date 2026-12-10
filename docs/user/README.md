@@ -11,10 +11,15 @@ Play the LXR-02's drum engine in your DAW, with its own sounds, kits and pattern
 
 ## Guides
 
-- **Play voices from MIDI.** Notes and CCs work as on the hardware's MIDI input. With the init settings, all voices listen on channel 1 and all of them play together on note 48, as on a hardware unit booted without a card. A card folder brings its own MIDI channel and note settings.
-- **Use your kits and patterns.** Copy your SD card to a folder and choose it with "Choose card folder...". "Use init kit" goes back to the init kit with empty patterns.
-- **Run the sequencer.** Press play in the host. The sequencer follows the host's tempo and starts and stops with it. Start on a bar line, because it always starts from step 1.
-- **Use the second output.** Enable the St2 output bus in your host. Voices routed to St2 on the hardware come out there; while St2 is off they fall back to St1, as with an unplugged jack.
+- **Build a beat.** Click steps in the grid to turn them on. Each row is a voice; the bar buttons switch between the four 16-step bars of a pattern. Steps past a track's length are dimmed. **M** mutes a track.
+- **Hear a voice.** Click a track's name. It plays the voice and selects it for editing.
+- **Shape the sound.** The panel under the grid shows the selected voice's pages, as on the hardware (Osc, Amp, Mod, FM, Trans, Filter, LFO, Mix). Drag a value up or down or scroll over it; hold Shift for fine steps. Click a named value (a waveform, a filter type) to step through its choices. FX, Perf, Euklid and Global settings are on the right.
+- **Play.** In a DAW, press play in the host: the sequencer follows the host's tempo and starts and stops with it. Start on a bar line, because it always starts from step 1. In the Standalone app, or with the host stopped, use **Play** in the header. It runs at the kit's tempo (Global → Tempo).
+- **Switch patterns.** Click the pattern number in the header and pick another of the 64. While playing it switches at the end of the bar.
+- **It's saved with your project.** Your kit edits and patterns are stored in the DAW session.
+- **Play voices from MIDI.** Notes and CCs work as on the hardware's MIDI input. With the init settings, all voices listen on channel 1 and all of them play together on note 48, as on a hardware unit booted without a card.
+- **Use your kits and patterns.** Copy your SD card to a folder and pick it with Card → "Load card folder…". "Start over with the init kit" goes back to the init kit with empty patterns. You don't need a card: everything can be made in the plugin.
+- **Use the second output.** Enable the St2 output bus in your host. Voices routed to St2 (Mix → AudioOut) come out there; while St2 is off they fall back to St1, as with an unplugged jack.
 
 ## FAQ
 

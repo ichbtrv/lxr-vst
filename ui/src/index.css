@@ -1,0 +1,43 @@
+@import "tailwindcss";
+@import "@fontsource/geist-sans/400.css";
+@import "@fontsource/geist-sans/500.css";
+@import "@fontsource/geist-sans/600.css";
+@import "@fontsource/geist-mono/400.css";
+@import "@fontsource/geist-mono/500.css";
+
+@theme {
+  --font-sans: "Geist Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "Geist Mono", ui-monospace, monospace;
+
+  --color-background: #131314;
+  --color-panel: #1a1a1c;
+  --color-raised: #222225;
+  --color-border: #2a2a2e;
+  --color-border-strong: #3a3a3f;
+  --color-foreground: #e6e6e3;
+  --color-muted: #84848a;
+  --color-faint: #4a4a50;
+  --color-accent: #3d7bff;
+  --color-accent-dim: #1d3a78;
+  --color-play: #ff3d8b;
+
+  --radius-sm: 2px;
+  --radius-md: 3px;
+}
+
+@layer base {
+  * {
+    @apply border-border;
+  }
+  html,
+  body,
+  #root {
+    @apply h-full;
+  }
+  body {
+    @apply bg-background text-foreground font-sans antialiased select-none overflow-hidden text-[12px];
+  }
+  button {
+    @apply cursor-default;
+  }
+}

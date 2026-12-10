@@ -1,74 +1,104 @@
 #include "PluginEditor.h"
+#include "UiBridge.h"
+#include "LexyUi.h"
+
+namespace
+{
+juce::String mimeFor (const juce::String& path)
+{
+    const auto ext = path.fromLastOccurrenceOf (".", false, false).toLowerCase();
+    if (ext == "html") return "text/html";
+    if (ext == "js") return "text/javascript";
+    if (ext == "css") return "text/css";
+    if (ext == "svg") return "image/svg+xml";
+    if (ext == "woff2") return "font/woff2";
+    if (ext == "woff") return "font/woff";
+    if (ext == "png") return "image/png";
+    if (ext == "json") return "application/json";
+    return "application/octet-stream";
+}
+
+// Set LEXY_UI_URL (e.g. http://localhost:5173) to load the UI from the Vite dev server.
+juce::String devServer()
+{
+    return juce::SystemStats::getEnvironmentVariable ("LEXY_UI_URL", {});
+}
+} // namespace
 
 LexyEditor::LexyEditor (LexyProcessor& p)
-    : AudioProcessorEditor (p), lexy (p)
+    : AudioProcessorEditor (p),
+      lexy (p),
+      ui (std::make_unique<juce::ZipFile> (std::make_unique<juce::MemoryInputStream> (LexyUi::ui_zip, LexyUi::ui_zipSize, false))),
+      browser (makeOptions())
 {
-    status.setJustificationType (juce::Justification::topLeft);
-    addAndMakeVisible (status);
-    addAndMakeVisible (chooseCard);
-    addAndMakeVisible (clearCard);
-
-    chooseCard.onClick = [this]
-    {
-        chooser = std::make_unique<juce::FileChooser> ("Choose a copy of the LXR SD card", lexy.getCardFolder());
-        chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectDirectories,
-                              [this] (const juce::FileChooser& fc)
-                              {
-                                  const auto folder = fc.getResult();
-                                  if (folder.isDirectory())
-                                  {
-                                      lexy.setCardFolder (folder);
-                                      refresh();
-                                  }
-                              });
-    };
-    clearCard.onClick = [this]
-    {
-        lexy.setCardFolder ({});
-        refresh();
-    };
-
-    refresh();
-    setSize (480, 200);
+    addAndMakeVisible (browser);
+    const auto dev = devServer();
+    browser.goToURL (dev.isNotEmpty() ? dev : juce::WebBrowserComponent::getResourceProviderRoot());
+    setSize (1040, 600);
 }
 
-void LexyEditor::refresh()
+juce::WebBrowserComponent::Options LexyEditor::makeOptions()
 {
-    if (! lexy.ownsEngine())
+    auto provider = [this] (const juce::String& url) -> std::optional<juce::WebBrowserComponent::Resource>
     {
-        status.setText ("Another Lexy II instance is already running in this process.\n"
-                        "The engine is single-instance, so this one is silent.",
-                        juce::dontSendNotification);
-        chooseCard.setEnabled (false);
-        clearCard.setEnabled (false);
-        return;
-    }
+        auto path = url.upToFirstOccurrenceOf ("?", false, false).trimCharactersAtStart ("/");
+        if (path.isEmpty())
+            path = "index.html";
+        const auto* entry = ui->getEntry (path);
+        if (entry == nullptr)
+            return std::nullopt;
+        std::unique_ptr<juce::InputStream> stream (ui->createStreamForEntry (*entry));
+        if (stream == nullptr)
+            return std::nullopt;
+        juce::MemoryBlock block;
+        stream->readIntoMemoryBlock (block);
+        const auto* bytes = static_cast<const std::byte*> (block.getData());
+        return juce::WebBrowserComponent::Resource { std::vector<std::byte> (bytes, bytes + block.getSize()), mimeFor (path) };
+    };
 
-    const auto card = lexy.getCardFolder();
-    const auto source = card == juce::File() ? juce::String ("Init kit, empty patterns")
-                                             : "Card: " + card.getFullPathName();
-    status.setText (source + "\n\n"
-                    "Plays notes from the host's MIDI using the LXR's MIDI note and CC map.\n"
-                    "The sequencer follows the host's tempo and start/stop.",
-                    juce::dontSendNotification);
+    const auto dev = devServer();
+    return juce::WebBrowserComponent::Options {}
+        .withBackend (juce::WebBrowserComponent::Options::Backend::defaultBackend)
+        .withNativeIntegrationEnabled()
+        .withKeepPageLoadedWhenBrowserIsHidden()
+        .withResourceProvider (provider, dev.isNotEmpty() ? std::optional<juce::String> (dev) : std::nullopt)
+        .withNativeFunction ("getModel", [] (const juce::Array<juce::var>&, auto complete) { complete (UiBridge::model()); })
+        .withNativeFunction ("getState", [this] (const juce::Array<juce::var>&, auto complete) { complete (UiBridge::state (lexy)); })
+        .withNativeFunction ("act", [this] (const juce::Array<juce::var>& args, auto complete)
+                            {
+                                if (args.isEmpty())
+                                    return complete (false);
+                                const auto action = args[0].toString();
+                                if (action == "chooseCard")
+                                {
+                                    chooseCard();
+                                    return complete (true);
+                                }
+                                if (action == "resetKit")
+                                {
+                                    lexy.setCardFolder ({});
+                                    return complete (true);
+                                }
+                                juce::Array<juce::var> rest;
+                                for (int i = 1; i < args.size(); ++i)
+                                    rest.add (args[i]);
+                                complete (UiBridge::act (lexy, action, rest));
+                            });
 }
 
-void LexyEditor::paint (juce::Graphics& g)
+void LexyEditor::chooseCard()
 {
-    g.fillAll (juce::Colour (0xff1b1b1f));
-    g.setColour (juce::Colours::white);
-    g.setFont (juce::FontOptions (22.0f, juce::Font::bold));
-    g.drawText ("Lexy II", 16, 12, getWidth() - 32, 28, juce::Justification::left);
+    chooser = std::make_unique<juce::FileChooser> ("Choose a copy of the LXR SD card", lexy.getCardFolder());
+    chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectDirectories,
+                          [this] (const juce::FileChooser& fc)
+                          {
+                              const auto folder = fc.getResult();
+                              if (folder.isDirectory())
+                                  lexy.setCardFolder (folder);
+                          });
 }
 
 void LexyEditor::resized()
 {
-    auto area = getLocalBounds().reduced (16);
-    area.removeFromTop (36);
-    auto buttons = area.removeFromBottom (28);
-    chooseCard.setBounds (buttons.removeFromLeft (200));
-    buttons.removeFromLeft (8);
-    clearCard.setBounds (buttons.removeFromLeft (140));
-    area.removeFromBottom (8);
-    status.setBounds (area);
+    browser.setBounds (getLocalBounds());
 }

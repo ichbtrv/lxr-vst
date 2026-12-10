@@ -8,6 +8,10 @@
 #include "menu/copyClearTools.h"
 #include "Soundengine/MIDI/ParameterArray.h"
 #include "ff.h"
+#include "Soundengine/MIDI/CortexParser.h"
+#include "Soundengine/MIDI/MidiVoiceControl.h"
+
+int8_t lexy_seq_step(uint8_t track);
 
 #include <string.h>
 #include <unistd.h>
@@ -118,4 +122,96 @@ void lexy_engine_render(int16_t main_out[LEXY_BLOCK * 2], int16_t aux_out[LEXY_B
     /* The mixer's second buffer is DAC 1 ("St1" in the menu), the first is DAC 2 ("St2"). */
     mixer_calcNextSampleBlock(aux_out, main_out);
     preset_morph_tick();
+}
+
+void lexy_engine_select_track(uint8_t track)
+{
+    if (track >= NUM_TRACKS) return;
+    menu_setActiveVoice(track);
+    frontParser_activeTrack = track;
+}
+
+void lexy_engine_trigger(uint8_t track, uint8_t velocity)
+{
+    if (track < NUM_TRACKS) voiceControl_noteOn(track, SEQ_DEFAULT_NOTE, velocity, 0);
+}
+
+void lexy_engine_toggle_step(uint8_t pattern, uint8_t track, uint8_t step)
+{
+    if (pattern < NUM_PATTERN && track < NUM_TRACKS && step < NUM_STEPS)
+        seq_toggleMainStep(track, step, pattern);
+}
+
+void lexy_engine_set_mute(uint8_t track, uint8_t muted)
+{
+    if (track < NUM_TRACKS) seq_setMute(track, muted);
+}
+
+void lexy_engine_select_pattern(uint8_t pattern)
+{
+    if (pattern < NUM_PATTERN) seq_setNextPattern(pattern);
+}
+
+void lexy_engine_play(uint8_t run)
+{
+    if (run) seq_setExtSync(0);
+    seq_setRunning(run);
+}
+
+void lexy_engine_steps(uint8_t pattern, uint16_t out[LEXY_TRACKS][LEXY_STEPS / 16])
+{
+    for (int t = 0; t < NUM_TRACKS; t++)
+        for (int b = 0; b < NUM_BARS; b++)
+            out[t][b] = seq_patternSet.seq_mainSteps[b][pattern % NUM_PATTERN][t];
+}
+
+void lexy_engine_status(LexyStatus *out)
+{
+    out->running = seq_isRunning();
+    out->activePattern = seq_activePattern;
+    out->pendingPattern = seq_pendingPattern;
+    out->bpm = seq_getBpm();
+    for (uint8_t t = 0; t < NUM_TRACKS; t++) {
+        out->step[t] = lexy_seq_step(t);
+        out->muted[t] = seq_isTrackMuted(t);
+        out->length[t] = seq_getTrackLength(t);
+    }
+    lexy_engine_steps(seq_activePattern, out->steps);
+}
+
+uint16_t lexy_engine_num_params(void) { return NUM_PARAMS; }
+uint8_t lexy_engine_param(uint16_t param) { return param < NUM_PARAMS ? activeParameters[param] : 0; }
+
+typedef struct {
+    char magic[4];
+    uint32_t numParams;
+    uint32_t patternSetSize;
+} StateHeader;
+
+size_t lexy_engine_state_size(void)
+{
+    return sizeof(StateHeader) + NUM_PARAMS + sizeof(PatternSet);
+}
+
+void lexy_engine_save_state(uint8_t *out)
+{
+    const StateHeader h = { {'L', 'X', 'Y', '1'}, NUM_PARAMS, (uint32_t)sizeof(PatternSet) };
+    memcpy(out, &h, sizeof h);
+    memcpy(out + sizeof h, activeParameters, NUM_PARAMS);
+    memcpy(out + sizeof h + NUM_PARAMS, &seq_patternSet, sizeof(PatternSet));
+}
+
+int lexy_engine_load_state(const uint8_t *data, size_t size)
+{
+    StateHeader h;
+    if (size != lexy_engine_state_size()) return 0;
+    memcpy(&h, data, sizeof h);
+    if (memcmp(h.magic, "LXY1", 4) != 0 || h.numParams != NUM_PARAMS || h.patternSetSize != sizeof(PatternSet))
+        return 0;
+    memcpy(activeParameters, data + sizeof h, NUM_PARAMS);
+    memcpy(&seq_patternSet, data + sizeof h + NUM_PARAMS, sizeof(PatternSet));
+    /* The same calls the firmware makes after loading a kit and the globals from the card. */
+    preset_sendDrumsetParameters();
+    menu_sendAllGlobals();
+    return 1;
 }
