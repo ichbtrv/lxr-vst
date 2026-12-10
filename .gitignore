@@ -1,0 +1,4 @@
+lxr-desktop-app-main/
+build/
+.cache/
+.DS_Store

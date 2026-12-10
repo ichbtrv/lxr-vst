@@ -1,17 +1,20 @@
 # Testing
 
-No tests and no plugin code exist yet. The firmware has no test suite.
+Tests live with the engine and run through CTest. CI runs them on every push and pull request.
 
 ## Commands
 
 | Command | Use it for |
 | --- | --- |
-| TODO(maintainer): test command | TODO(maintainer): set up together with the plugin build |
-| `cmake --preset release && cmake --build --preset release` (in `lxr-desktop-app-main/`) | Checking that the firmware reference still builds. Needs the Arm GNU toolchain, see [Development](../operations/00_development.md) |
+| `ctest --test-dir build --output-on-failure` | All tests, after a build |
+| `ctest --test-dir build -R sequencer` | One test by name |
+| `build/engine/lexy_render out.wav [card folder]` | Rendering notes to a WAV file to listen to the engine |
 
 ## What to test
 
-- TODO(maintainer): Confirm. Suggested: render the ported DSP offline (voice + kit + fixed MIDI input → buffer) and compare against stored reference renders. This catches unintended sound changes without a host.
+- **The engine through its C API** ([`lexy_engine.h`](../../engine/host/lexy_engine.h)): rendering, MIDI, sync. Tests are small C programs in [`engine/tools/`](../../engine/tools), registered with `add_test` in [`engine/CMakeLists.txt`](../../engine/CMakeLists.txt).
+- **Not the firmware's internals** one function at a time. The firmware copy is upstream code. Test what the plugin relies on.
+- The plugin wrapper is checked by building it and loading it in a host. TODO(maintainer): add `auval -v aumu Lxy2 Ichb` or pluginval to CI if wrapper bugs show up.
 
 ## Proving a bug fix
 
@@ -19,11 +22,11 @@ Add a test that fails before the fix and passes after it.
 
 ## Async & timing
 
-No sleeps or polling. Drive the engine by calling its render function on fixed buffers, not through a running host.
+No sleeps or polling. The engine only moves when it is told to render. Drive time by calling `lexy_engine_render` and feeding MIDI bytes between blocks, as [`lexy_sync_test.c`](../../engine/tools/lexy_sync_test.c) does.
 
 ## Fixtures & test data
 
-TODO(maintainer): Where reference renders and sample kits will live. Copy real data, don't symlink it.
+None yet. Tests boot with the init kit. TODO(maintainer): to test card loading, copy a small card folder (`glo.cfg` plus one project) into `engine/tools/fixtures/`. Copy it, don't symlink it.
 
 ## Related
 

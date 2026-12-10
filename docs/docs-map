@@ -7,8 +7,11 @@
 # change, add a trailer to the commit message:
 #   Docs-Skip: rename only, no behavior change
 # Changes under docs/ never trigger the check.
-#
-# Examples:
-#   src/server/* docs/internals/04_server.md
-#   migrations/* docs/internals/05_database.md
-#   .github/workflows/* docs/operations/01_release.md
+
+engine/shim/* docs/internals/01_architecture.md
+engine/host/* docs/internals/01_architecture.md
+engine/firmware/* docs/internals/adr/0001-compile-firmware-unchanged.md
+engine/tools/* docs/internals/02_testing.md
+plugin/* docs/internals/01_architecture.md
+.github/workflows/* docs/operations/01_release.md
+CMakeLists.txt docs/internals/03_scripts.md

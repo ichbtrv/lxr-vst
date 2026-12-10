@@ -1,24 +1,32 @@
-# lxr-vst
+# Lexy II
 
-A software instrument (VST) port of the Erica Synths LXR-02 drum machine, built from the open-source LXR V2 desktop firmware.
+A personal drum machine plugin (VST3, AU, Standalone) built from the LXR-02 desktop firmware.
 
 ## Who it's for
 
-TODO(maintainer): Who will use the plugin (LXR owners who want the same sounds in a DAW? people without the hardware?), and whether kits and patterns must stay compatible with the hardware's SD card files.
+Just the maintainer. There is no audience to support, no installer, and no notarization. Releases exist so builds can be downloaded, not to distribute the plugin.
 
 ## Principles
 
-TODO(maintainer): The few things lxr-vst never compromises on. Candidates to confirm or reject:
+### 1. Sound like the hardware
 
-- **Sound parity with the hardware.** Does the plugin have to sound the same as the firmware's DSP code, or is it allowed to change?
-- **Preset compatibility.** Should kits, patterns and projects load from and save to the hardware's format ([`presetManager.c`](../lxr-desktop-app-main/Core/Src/Preset/presetManager.c))?
+The firmware's engine code is compiled unchanged. Anything that differs from the hardware goes in the shim or the host layer ([`engine/`](../engine)), never in a patch to the firmware copy. This rules out "improving" the DSP, retuning it for other sample rates, or porting it to C++.
+
+### 2. Read the hardware's files
+
+Kits, patterns, songs and globals load from a folder laid out like the LXR's SD card, through the firmware's own preset code. Don't invent a separate preset format for anything the card format already covers.
+
+### 3. Follow the host
+
+Notes and CCs from the host reach the engine the same way DIN MIDI does. The sequencer follows the host's tempo and start/stop through generated MIDI clock, the same way the hardware follows an external clock.
 
 ## Non-goals
 
-TODO(maintainer): What lxr-vst deliberately does not do. Candidates: the hardware UI (LCD menus, buttons, LEDs), the bootloader and SD card firmware updates, the hardware's clock and trigger jacks.
+- The hardware UI (LCD menus, buttons, LEDs, encoder) and a plugin editor that copies it.
+- Windows and Linux builds, Intel Macs, notarization and installers.
+- More than one engine per process (see [architecture](./internals/01_architecture.md#constraints--traps)).
+- The bootloader, firmware updates and the hardware's clock and trigger jacks.
 
 ## Licence and naming
 
-The firmware this port is based on is GPL-3.0-only ([`LICENSE`](../lxr-desktop-app-main/LICENSE), [`NOTICE.md`](../lxr-desktop-app-main/NOTICE.md)). Code derived from it must stay under the GPL-3.0. "Erica Synths", "LXR" and "LXR-02" are Erica Synths trademarks that the GPL does not cover. The firmware README forbids using them for any product or release without written permission, but allows truthful references such as "custom firmware for the Erica Synths LXR-02".
-
-TODO(maintainer): Choose a release name for the plugin, and a plugin framework whose licence works with GPL-3.0.
+The firmware is GPL-3.0-only ([`engine/firmware/LICENSE`](../engine/firmware/LICENSE), [`NOTICE.md`](../engine/firmware/NOTICE.md)), so this project is too. "Erica Synths", "LXR" and "LXR-02" are Erica Synths trademarks that the GPL does not cover. The plugin is called Lexy II and never uses those names as its own. Truthful references like "built from the LXR-02 firmware" are fine.

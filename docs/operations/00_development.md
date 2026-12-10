@@ -2,28 +2,32 @@
 
 ## Prerequisites
 
-- TODO(maintainer): Plugin toolchain (compiler, framework, SDKs) and a test host (DAW or plugin host).
-- Optional, only to build the firmware reference: CMake 3.21+, Ninja, the Arm GNU Toolchain (`brew install --cask gcc-arm-embedded` on macOS, not `brew install arm-none-eabi-gcc`) and Python 3. See the [firmware README](../../lxr-desktop-app-main/README.md#building-the-firmware).
+- An Apple Silicon Mac with the Xcode Command Line Tools (`xcode-select --install`). Full Xcode is not needed.
+- CMake 3.22 or newer (`brew install cmake`).
+- A plugin host for manual checks, or the Standalone app the build produces.
 
 ## Install
 
-TODO(maintainer): The install command.
+```sh
+cmake -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_ARCHITECTURES=arm64
+```
 
 ## Running
 
-TODO(maintainer): How to build the plugin and load it in a host.
+```sh
+cmake --build build -j
+open "build/plugin/LexyII_artefacts/Release/Standalone/Lexy II.app"
+```
+
+To load the plugin in a DAW, copy `Lexy II.vst3` to `~/Library/Audio/Plug-Ins/VST3/` or `Lexy II.component` to `~/Library/Audio/Plug-Ins/Components/`, then rescan in the host. Check the AU with `auval -v aumu Lxy2 Ichb`.
 
 ## Seeding data
 
-TODO(maintainer): Where to get kits and patterns for testing (e.g. exported from a hardware SD card).
+Copy the LXR's SD card (or one project from it) to a folder, then pick that folder with "Choose card folder..." in the plugin. Use a copy: the firmware's preset code can write to the card folder (globals, temp files), just as it writes to the SD card.
 
 ## Environment variables
 
-Names only. Never commit values. None for the plugin yet. Firmware build only:
-
-| Name | Purpose | Required |
-| --- | --- | --- |
-| `LXR_CONFIRM_BOOTLOADER_OVERWRITE` | Skips the confirmation for `flash_full` | no, and don't set it |
+None.
 
 ## Git hooks
 
@@ -35,4 +39,6 @@ git config core.hooksPath .githooks
 
 ## Troubleshooting
 
-- Firmware build fails with missing C library headers → you installed Homebrew's `arm-none-eabi-gcc`. Install `--cask gcc-arm-embedded` instead.
+- A DAW shows a second Lexy II instance as silent → the engine is single-instance per process. Use one instance, or a host that runs plugins in separate processes.
+- The pattern starts in the wrong place → start host playback on a bar line. The firmware ignores Song Position Pointer.
+- macOS blocks a downloaded release → the builds are only ad-hoc signed. Run `xattr -dr com.apple.quarantine <bundle>` once.

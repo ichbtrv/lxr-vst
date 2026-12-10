@@ -1,20 +1,17 @@
 # Scripts
 
-Repo scripts worth knowing: package scripts, Makefile or justfile targets, and anything in a scripts folder.
+There are no script files. Everything goes through CMake and CTest from the repo root.
 
 ## Common scripts
 
-Only the firmware reference has a build so far ([firmware README](../../lxr-desktop-app-main/README.md)). Run these from `lxr-desktop-app-main/`:
-
 | Script | What it does | When to use it |
 | --- | --- | --- |
-| `cmake --preset release` then `cmake --build --preset release` | Builds the firmware and the SD card update file `build/release/LXR_V2_V<version>.img` | Checking the reference still compiles |
-| `cmake --preset debug` | Debug build (`-O3 -g3`) in `build/debug/` | Firmware debugging |
-| `--target flash` | Flashes the firmware over ST-Link with OpenOCD | Only with hardware and a debug probe |
-
-TODO(maintainer): Add the plugin build once it exists.
+| `cmake -B build -DCMAKE_OSX_ARCHITECTURES=arm64` | Configures, and fetches JUCE on the first run | Once, or after changing CMake files |
+| `cmake --build build -j` | Builds the engine, tools and the VST3, AU and Standalone plugins | After every change |
+| `ctest --test-dir build --output-on-failure` | Runs the engine tests | Before committing |
 
 ## Gotchas
 
-- **`--target flash_full` overwrites the bootloader on real hardware.** If it is interrupted, the device can only be recovered with a debug probe. The port never needs it.
-- After switching compilers, delete `lxr-desktop-app-main/build`, because the build folder keeps using the compiler it was first configured with.
+- The first configure downloads JUCE (about a minute). CI caches `build/_deps`.
+- Builds don't install the plugins. Artefacts are in `build/plugin/LexyII_artefacts/Release/{VST3,AU,Standalone}`.
+- The firmware reference (`lxr-desktop-app-main/`) has its own CMake build for the STM32. Never run its `flash` or `flash_full` targets: they write to real hardware.
