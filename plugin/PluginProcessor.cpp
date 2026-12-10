@@ -47,14 +47,37 @@ void LexyProcessor::bootEngine()
     hostWasPlaying = false;
 }
 
-void LexyProcessor::setCardFolder (const juce::File& folder)
+bool LexyProcessor::setCardFolder (const juce::File& folder)
 {
+    if (folder != juce::File() && ! lexy_engine_is_card (folder.getFullPathName().toRawUTF8()))
+        return false;
     cardFolder = folder;
     if (! owner)
-        return;
+        return true;
     suspendProcessing (true);
     bootEngine();
     suspendProcessing (false);
+    return true;
+}
+
+bool LexyProcessor::importKit (const juce::File& file)
+{
+    if (! owner)
+        return false;
+    suspendProcessing (true);
+    const bool ok = lexy_engine_import_kit (file.getFullPathName().toRawUTF8()) != 0;
+    suspendProcessing (false);
+    return ok;
+}
+
+bool LexyProcessor::importPattern (const juce::File& file)
+{
+    if (! owner)
+        return false;
+    suspendProcessing (true);
+    const bool ok = lexy_engine_import_pattern (file.getFullPathName().toRawUTF8()) != 0;
+    suspendProcessing (false);
+    return ok;
 }
 
 bool LexyProcessor::isBusesLayoutSupported (const BusesLayout& layouts) const
@@ -152,6 +175,9 @@ void LexyProcessor::applyCommands()
                 case EngineCommand::Mute: lexy_engine_set_mute (c.a, c.b); break;
                 case EngineCommand::SelectPattern: lexy_engine_select_pattern (c.a); break;
                 case EngineCommand::Play: lexy_engine_play (c.a); break;
+                case EngineCommand::SelectStep: lexy_engine_select_step (c.a, c.b, c.c); break;
+                case EngineCommand::Roll: lexy_engine_roll (c.a, c.b); break;
+                case EngineCommand::LoadKit: lexy_menu_load_kit (c.a); break;
             }
         }
     };

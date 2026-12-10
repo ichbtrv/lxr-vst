@@ -4,7 +4,7 @@
 namespace
 {
 // Menu page numbers (PageNames in the firmware's menu.h).
-constexpr int globalPage = 7, perfPage = 10, euklidPage = 12, fxPage = 15;
+constexpr int globalPage = 7, perfPage = 10, stepPage = 11, euklidPage = 12, fxPage = 15;
 constexpr int numSubPages = 8, numSlots = 8;
 
 const char* const trackNames[LEXY_TRACKS] = { "Drum 1", "Drum 2", "Drum 3", "Snare", "Cymbal", "Hat Cl", "Hat Op" };
@@ -101,6 +101,7 @@ juce::var UiBridge::model()
     auto* o = new juce::DynamicObject();
     o->setProperty ("tracks", tracks);
     o->setProperty ("kitPages", kitPages);
+    o->setProperty ("stepPage", pageVar ("step", "Step", stepPage, { "Step", "Locks" }));
     o->setProperty ("patterns", LEXY_PATTERNS);
     o->setProperty ("steps", LEXY_STEPS);
     return o;
@@ -123,18 +124,33 @@ juce::var UiBridge::state (LexyProcessor& p)
     o->setProperty ("pattern", (int) st.activePattern);
     o->setProperty ("pendingPattern", (int) st.pendingPattern);
 
-    juce::Array<juce::var> steps, position, muted, length;
+    juce::Array<juce::var> steps, position, muted, length, velocity, flam;
     for (int t = 0; t < LEXY_TRACKS; ++t)
     {
         steps.add (bits (st.steps[t]));
         position.add ((int) st.step[t]);
         muted.add (st.muted[t] != 0);
         length.add ((int) st.length[t]);
+        juce::Array<juce::var> v, f;
+        for (int s = 0; s < LEXY_STEPS; ++s)
+        {
+            v.add ((int) st.velocity[t][s]);
+            f.add ((int) st.flam[t][s]);
+        }
+        velocity.add (v);
+        flam.add (f);
     }
     o->setProperty ("steps", steps);
     o->setProperty ("position", position);
     o->setProperty ("muted", muted);
     o->setProperty ("length", length);
+    o->setProperty ("kit", (int) st.kit);
+    juce::StringArray kitNames;
+    for (const auto& name : st.kitNames)
+        kitNames.add (juce::String (name).trim());
+    o->setProperty ("kitNames", kitNames);
+    o->setProperty ("velocity", velocity);
+    o->setProperty ("flam", flam);
 
     // Values and their display texts for every parameter.
     const auto numParams = std::min<int> (lexy_engine_num_params(), (int) snap.params.size());
@@ -171,6 +187,12 @@ bool UiBridge::act (LexyProcessor& p, const juce::String& action, const juce::Ar
         c = { EngineCommand::Mute, u8 (arg (0)), u8 (arg (1)) };
     else if (action == "play")
         c = { EngineCommand::Play, u8 (arg (0)) };
+    else if (action == "loadKit")
+        c = { EngineCommand::LoadKit, u8 (arg (0)) };
+    else if (action == "selectStep")
+        c = { EngineCommand::SelectStep, u8 (arg (0)), u8 (arg (1)), u8 (arg (2)) };
+    else if (action == "roll")
+        c = { EngineCommand::Roll, u8 (arg (0)), u8 (arg (1)) };
     else if (action == "selectPattern")
         c = { EngineCommand::SelectPattern, u8 (arg (0)) };
     else

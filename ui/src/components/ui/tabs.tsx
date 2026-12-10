@@ -12,7 +12,7 @@ export function TabsTrigger({ className, ...props }: ComponentProps<typeof TabsP
   return (
     <TabsPrimitive.Trigger
       className={cn(
-        "-mb-px border-b-2 border-transparent px-3 py-2 font-mono text-[11px] uppercase tracking-wider text-muted outline-none hover:text-foreground data-[state=active]:border-accent data-[state=active]:text-foreground",
+        "my-1.5 rounded-full border border-transparent px-3 text-[13px] font-medium text-muted outline-none first:ml-1.5 hover:text-foreground data-[state=active]:lit",
         className,
       )}
       {...props}

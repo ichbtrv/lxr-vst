@@ -70,3 +70,8 @@ extern char SDPath[4];
 
 /* Host side: set the folder that acts as the SD card. */
 void lexy_fs_set_root(const char *root);
+/* Points the card at another folder for one load, then back (one level). */
+void lexy_fs_push_root(const char *root);
+void lexy_fs_pop_root(void);
+/* Whether folder holds an entry called name, ignoring case like FAT does. */
+int lexy_fs_has(const char *folder, const char *name);

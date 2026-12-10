@@ -27,7 +27,7 @@ No sleeps or polling. The engine only moves when it is told to render. Drive tim
 
 ## Fixtures & test data
 
-None yet. Tests boot with the init kit. TODO(maintainer): to test card loading, copy a small card folder (`glo.cfg` plus one project) into `engine/tools/fixtures/`. Copy it, don't symlink it.
+None checked in. [`lexy_card_test.c`](../../engine/tools/lexy_card_test.c) and [`lexy_edit_test.c`](../../engine/tools/lexy_edit_test.c) write card layouts, kit files and pattern files in the hardware's formats into a temp folder. Don't commit kits from third-party packs: their licences don't cover this repo.
 
 ## Related
 

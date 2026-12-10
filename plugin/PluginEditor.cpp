@@ -74,6 +74,11 @@ juce::WebBrowserComponent::Options LexyEditor::makeOptions()
                                     chooseCard();
                                     return complete (true);
                                 }
+                                if (action == "importKit" || action == "importPattern")
+                                {
+                                    chooseImport (action == "importKit");
+                                    return complete (true);
+                                }
                                 if (action == "resetKit")
                                 {
                                     lexy.setCardFolder ({});
@@ -88,13 +93,34 @@ juce::WebBrowserComponent::Options LexyEditor::makeOptions()
 
 void LexyEditor::chooseCard()
 {
-    chooser = std::make_unique<juce::FileChooser> ("Choose a copy of the LXR SD card", lexy.getCardFolder());
+    chooser = std::make_unique<juce::FileChooser> ("Choose a copy of the LXR SD card, or one project folder", lexy.getCardFolder());
     chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectDirectories,
                           [this] (const juce::FileChooser& fc)
                           {
                               const auto folder = fc.getResult();
-                              if (folder.isDirectory())
-                                  lexy.setCardFolder (folder);
+                              if (folder.isDirectory() && ! lexy.setCardFolder (folder))
+                                  juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, "Not an LXR card",
+                                                                          folder.getFileName() + " has no project in it. Pick the card's top folder "
+                                                                          "(the one with PROJ00) or one project folder (the one with GLO.CFG and the "
+                                                                          ".SND and .PAT files).");
+                          });
+}
+
+void LexyEditor::chooseImport (bool kit)
+{
+    const auto start = lexy.getCardFolder() == juce::File() ? juce::File::getSpecialLocation (juce::File::userHomeDirectory)
+                                                            : lexy.getCardFolder();
+    chooser = std::make_unique<juce::FileChooser> (kit ? "Import a kit (.snd) into the current kit" : "Import a pattern (.pat) into the active pattern",
+                                                   start, kit ? "*.snd" : "*.pat");
+    chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles,
+                          [this, kit] (const juce::FileChooser& fc)
+                          {
+                              const auto file = fc.getResult();
+                              if (! file.existsAsFile())
+                                  return;
+                              if (! (kit ? lexy.importKit (file) : lexy.importPattern (file)))
+                                  juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, "Couldn't import",
+                                                                          file.getFileName() + (kit ? " isn't a kit file the LXR can read." : " isn't a pattern file the LXR can read."));
                           });
 }
 

@@ -3,6 +3,7 @@
 #include "ff.h"
 #include <fnmatch.h>
 #include <string.h>
+#include <strings.h>
 #include <sys/stat.h>
 #include <unistd.h>
 
@@ -17,6 +18,32 @@ void lexy_fs_set_root(const char *root)
 {
     snprintf(fs_root, sizeof fs_root, "%s", root);
     snprintf(fs_cwd, sizeof fs_cwd, "/");
+}
+
+int lexy_fs_has(const char *folder, const char *name)
+{
+    void *d = opendir(folder);
+    if (!d) return 0;
+    struct dirent *e;
+    int found = 0;
+    while (!found && (e = readdir(d)) != NULL) found = strcasecmp(e->d_name, name) == 0;
+    closedir(d);
+    return found;
+}
+
+static char saved_root[1024], saved_cwd[512];
+
+void lexy_fs_push_root(const char *root)
+{
+    snprintf(saved_root, sizeof saved_root, "%s", fs_root);
+    snprintf(saved_cwd, sizeof saved_cwd, "%s", fs_cwd);
+    lexy_fs_set_root(root);
+}
+
+void lexy_fs_pop_root(void)
+{
+    snprintf(fs_root, sizeof fs_root, "%s", saved_root);
+    snprintf(fs_cwd, sizeof fs_cwd, "%s", saved_cwd);
 }
 
 static void join(char *out, size_t n, const char *path)

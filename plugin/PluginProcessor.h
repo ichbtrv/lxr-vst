@@ -9,7 +9,7 @@
 // One engine command from the UI, applied on the audio thread before the next engine block.
 struct EngineCommand
 {
-    enum Type : uint8_t { Nudge, ToggleStep, SelectTrack, Trigger, Mute, SelectPattern, Play };
+    enum Type : uint8_t { Nudge, ToggleStep, SelectTrack, Trigger, Mute, SelectPattern, Play, SelectStep, Roll, LoadKit };
     Type type;
     uint8_t a = 0, b = 0, c = 0;
     int16_t value = 0;
@@ -73,9 +73,15 @@ public:
     void getStateInformation (juce::MemoryBlock& destData) override;
     void setStateInformation (const void* data, int sizeInBytes) override;
 
-    // The folder that plays the role of the LXR's SD card. Empty: boot with the init kit.
-    void setCardFolder (const juce::File& folder);
+    // The folder that plays the role of the LXR's SD card: a card copy or one project folder.
+    // Empty: boot with the init kit. False, changing nothing, if folder is neither.
+    bool setCardFolder (const juce::File& folder);
     juce::File getCardFolder() const { return cardFolder; }
+
+    // Load one kit (.snd) or pattern (.pat) file into the current kit or active pattern.
+    // Message thread; false if the file couldn't be loaded.
+    bool importKit (const juce::File& file);
+    bool importPattern (const juce::File& file);
 
     // The engine is global C state, so only the first instance in a process owns it.
     bool ownsEngine() const { return owner; }

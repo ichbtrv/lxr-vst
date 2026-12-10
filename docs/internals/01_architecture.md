@@ -23,15 +23,15 @@ Makes the firmware compile and run on macOS without touching it:
 - `desktop_prelude.h` is force-included into every firmware file. It turns the TCM `section` attributes into no-ops.
 - `stm32f7xx_hal.h` holds the HAL types, CMSIS intrinsics (`__SSAT`, `__PKHBT`, `__QADD16`, `__CLZ`) and register blocks the engine touches.
 - `ff.h` / `ff_stdio.c` implement the FatFs calls the preset code uses on top of stdio, rooted at the card folder.
-- `hardware_stubs.c` replaces the LCD, LEDs, buttons, faders (always fully up), UART, USB and trigger jacks. The hardware RNG becomes a fixed-seed xorshift, so renders are repeatable.
+- `hardware_stubs.c` replaces the LCD, LEDs, buttons, faders (always fully up), UART, USB and trigger jacks. The hardware RNG becomes a fixed-seed xorshift, so renders are repeatable. Like the LXR-02's `Uart.c`, `uart_sendFrontpanelByte` feeds the sequencer's replies straight back into `frontPanel_parseData`: front panel and sound engine are one chip.
 
 ### Host layer — [`engine/host/`](../../engine/host)
 
-[`lexy_engine.c`](../../engine/host/lexy_engine.c) boots the engine like `main()` does (from the card folder, or with the init kit when there is none). It renders one 64-sample block at a time, stepping the 4 kHz tick clock and calling `seq_tick()` once per tick, like the hardware's timer interrupts. Raw MIDI bytes go through `midiParser_parseUartData`, the same path as the DIN input.
+[`lexy_engine.c`](../../engine/host/lexy_engine.c) boots the engine like `main()` does: from a card copy it changes into `/proj00` first, because the hardware keeps `glo.cfg`, kits and patterns inside the project folder, not at the card root. A single project folder (how packs ship) is booted as if it were `proj00`. Any other folder is refused, and no folder means the init kit. It renders one 64-sample block at a time, stepping the 4 kHz tick clock and calling `seq_tick()` once per tick, like the hardware's timer interrupts. Raw MIDI bytes go through `midiParser_parseUartData`, the same path as the DIN input.
 
-The editing API (steps, mutes, patterns, track select, saved state) calls the same sequencer and preset functions the front panel reaches. Two files compile firmware sources by `#include` to reach their `static` state:
+The editing API (steps, mutes, patterns, kits, track select, saved state) calls the same sequencer and preset functions the front panel reaches. Selecting a step for the step page (menu page 11) and holding a roll send the front panel's own `SEQ_CC` messages through `frontPanel_sendData`. Importing a kit or pattern file copies it into an empty temp folder under the target slot's name (`NN-IMPORT.snd`), points the shim's card root there for one `preset_loadDrumsetSD` / `preset_loadPatternSD`, and points it back. The file format stays the firmware's. Two files compile firmware sources by `#include` to reach their `static` state:
 
-- [`menu_bridge.c`](../../engine/host/menu_bridge.c) includes `menu/menu.c`. It exposes the menu's page table (`menuPages`), labels and value formatting, and changes parameters through `menu_encoderChangeParameter`. Ranges, clamps and side effects then match the hardware's encoder.
+- [`menu_bridge.c`](../../engine/host/menu_bridge.c) includes `menu/menu.c`. It exposes the menu's page table (`menuPages`), labels and value formatting, changes parameters through `menu_encoderChangeParameter`, and switches kits with the Load page's own steps. Ranges, clamps and side effects then match the hardware's encoder.
 - [`sequencer_bridge.c`](../../engine/host/sequencer_bridge.c) includes `Sequencer/sequencer.c` to read each track's step position.
 
 ### Plugin — [`plugin/`](../../plugin)
@@ -80,6 +80,9 @@ The editor is a web page (Vite, React, Tailwind, shadcn-style Radix components) 
 
 - **Don't list `menu/menu.c` or `Sequencer/sequencer.c` in CMake.** The bridges include them; listing them too duplicates every symbol.
 - **Saved state is tied to the firmware build.** It is raw `activeParameters` plus `seq_patternSet`, checked by size. If a firmware update changes either, old sessions load with the init kit instead of garbage.
+- **The step page needs the sequencer's replies.** Selecting a step asks the sequencer for its velocity, note, probability, flam and shift, and the answer is what the menu edits from. If `uart_sendFrontpanelByte` drops bytes again, the step page edits from stale values.
+- **Card files have FAT names.** Cards and packs use upper-case names (`00-LAMBO.SND`, `GLO.CFG`) while the firmware asks for lower case. The shim matches names ignoring case, as FatFs does; keep it that way.
+- **Pattern edits are dropped on a pattern change.** Like the hardware, switching patterns restores the outgoing pattern from `patternBackupBuffer` ("discarding unsaved changes"). Anything that should stick in the active pattern (loading, importing) must call `seq_copyPatternToBackupBuffer`.
 - **The UI's step grid shows the active pattern.** Picking a pattern queues it like the hardware does, switching at the end of the bar while running.
 
 ## Related

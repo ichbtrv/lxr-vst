@@ -10,9 +10,12 @@
 #include "ff.h"
 #include "Soundengine/MIDI/CortexParser.h"
 #include "Soundengine/MIDI/MidiVoiceControl.h"
+#include "frontPanelParser_ui.h"
 
 int8_t lexy_seq_step(uint8_t track);
 
+#include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
 
@@ -60,15 +63,20 @@ static void boot_from_card(void)
     }
 }
 
-static int has_card(const char *root)
+/* A whole card has project folders; the hardware plays proj00 at power-on. A single project
+   folder (as packs ship them) holds what proj00 would. */
+enum { NOT_A_CARD, WHOLE_CARD, PROJECT_FOLDER };
+static int card_kind(const char *root)
 {
-    char path[1100];
-    if (!root || !root[0]) return 0;
-    snprintf(path, sizeof path, "%s/glo.cfg", root);
-    return access(path, R_OK) == 0;
+    if (!root || !root[0]) return NOT_A_CARD;
+    if (lexy_fs_has(root, "proj00")) return WHOLE_CARD;
+    if (lexy_fs_has(root, "glo.cfg") || lexy_fs_has(root, "prj.nfo")) return PROJECT_FOLDER;
+    return NOT_A_CARD;
 }
 
-void lexy_engine_init(const char *card_root)
+int lexy_engine_is_card(const char *folder) { return card_kind(folder) != NOT_A_CARD; }
+
+int lexy_engine_init(const char *card_root)
 {
     systick_ticks = 0;
     tick_acc = 0;
@@ -77,17 +85,20 @@ void lexy_engine_init(const char *card_root)
     menu_init();
     soundengine_init();
     map_null_parameters();
-    if (has_card(card_root)) {
+    const int kind = card_kind(card_root);
+    if (kind != NOT_A_CARD) {
         lexy_fs_set_root(card_root);
+        if (kind == WHOLE_CARD) f_chdir("/proj00");
         boot_from_card();
-    } else {
-        copyClear_clearCurrentPattern();
-        preset_init(0);
-        preset_loadDefaultGlobals();
-        /* Without a card the firmware leaves this NULL and morphing reads address 0, which is
-           mapped memory on the STM32 but not here. */
-        morphParameters = mainParameters[0];
+        return 1;
     }
+    copyClear_clearCurrentPattern();
+    preset_init(0);
+    preset_loadDefaultGlobals();
+    /* Without a card the firmware leaves this NULL and morphing reads address 0, which is
+       mapped memory on the STM32 but not here. */
+    morphParameters = mainParameters[0];
+    return 0;
 }
 
 void lexy_engine_midi(const uint8_t *bytes, int count)
@@ -158,6 +169,102 @@ void lexy_engine_play(uint8_t run)
     seq_setRunning(run);
 }
 
+void lexy_engine_select_step(uint8_t pattern, uint8_t track, uint8_t step)
+{
+    if (pattern >= NUM_PATTERN || track >= NUM_TRACKS || step >= NUM_STEPS) return;
+    lexy_engine_select_track(track);
+    frontPanel_sendData(SEQ_CC, SEQ_SET_SHOWN_PATTERN, pattern);
+    activeParameters[PAR_ACTIVE_STEP] = step;
+    frontPanel_sendData(SEQ_CC, SEQ_SELECT_ACTIVE_STEP, step);
+    frontPanel_sendData(SEQ_CC, SEQ_REQUEST_STEP_PARAMS, step);
+}
+
+void lexy_engine_roll(uint8_t track, uint8_t on)
+{
+    if (track < NUM_TRACKS) frontPanel_sendData(SEQ_CC, SEQ_ROLL_ON_OFF, (uint8_t)((on ? 0x10 : 0) | track));
+}
+
+/* The firmware loads kits and patterns by slot number (NN-*.snd, NN-*.pat) from the card's
+   current folder. Importing copies the file into an empty folder under the slot's name, points
+   the card there for one load, then back. */
+static int load_staged(const char *path, uint8_t slot, const char *ext, int (*load)(uint8_t))
+{
+    const char *tmp = getenv("TMPDIR");
+    char dir[1024], staged[1100];
+    snprintf(dir, sizeof dir, "%s/lexy-import-XXXXXX", tmp && tmp[0] ? tmp : "/tmp");
+    if (!mkdtemp(dir)) return 0;
+    snprintf(staged, sizeof staged, "%s/%02u-IMPORT.%s", dir, slot, ext);
+
+    int ok = 0;
+    FILE *in = fopen(path, "rb"), *out = in ? fopen(staged, "wb") : NULL;
+    if (in && out) {
+        char buf[4096];
+        size_t n;
+        ok = 1;
+        while ((n = fread(buf, 1, sizeof buf, in)) > 0)
+            if (fwrite(buf, 1, n, out) != n) ok = 0;
+    }
+    if (in) fclose(in);
+    if (out) fclose(out);
+    if (ok) {
+        lexy_fs_push_root(dir);
+        ok = load(slot);
+        lexy_fs_pop_root();
+    }
+    remove(staged);
+    rmdir(dir);
+    return ok;
+}
+
+static int load_kit(uint8_t slot) { return preset_loadDrumsetSD(slot, 0) == FR_OK; }
+static int load_pattern(uint8_t slot) { return preset_loadPatternSD(slot) == FR_OK; }
+
+int lexy_engine_import_kit(const char *path)
+{
+    const uint8_t slot = menu_loadedPresetNr[CURRENT_KIT] % NUM_KIT_SLOTS;
+    uint8_t params[END_OF_SOUND_PARAMETERS];
+    char name[8];
+    memcpy(params, mainParameters[slot], sizeof params);
+    memcpy(name, savefileNames[slot][KIT_NAMES], sizeof name);
+    if (!load_staged(path, slot, "snd", load_kit)) {
+        memcpy(mainParameters[slot], params, sizeof params);
+        memcpy(savefileNames[slot][KIT_NAMES], name, sizeof name);
+        return 0;
+    }
+    preset_loadDrumsetRam(slot, 0, 1);
+    return 1;
+}
+
+int lexy_engine_import_pattern(const char *path)
+{
+    static Step steps[NUM_TRACKS][NUM_STEPS];
+    static StepTiming timing[NUM_TRACKS][NUM_STEPS];
+    uint16_t bars[NUM_BARS][NUM_TRACKS];
+    uint8_t length[NUM_TRACKS];
+    char name[8];
+    const uint8_t p = seq_activePattern;
+    memcpy(steps, seq_patternSet.seq_subStepPattern[p], sizeof steps);
+    memcpy(timing, seq_patternSet.seq_stepTiming[p], sizeof timing);
+    for (int b = 0; b < NUM_BARS; b++) memcpy(bars[b], seq_patternSet.seq_mainSteps[b][p], sizeof bars[b]);
+    memcpy(length, seq_patternSet.length[p], sizeof length);
+    const uint8_t shuffle = seq_patternSet.shuffle[p], kitNr = seq_patternSet.kitNr[p];
+    memcpy(name, savefileNames[p][PATTERN_NAMES], sizeof name);
+
+    if (!load_staged(path, p, "pat", load_pattern)) {
+        memcpy(seq_patternSet.seq_subStepPattern[p], steps, sizeof steps);
+        memcpy(seq_patternSet.seq_stepTiming[p], timing, sizeof timing);
+        for (int b = 0; b < NUM_BARS; b++) memcpy(seq_patternSet.seq_mainSteps[b][p], bars[b], sizeof bars[b]);
+        memcpy(seq_patternSet.length[p], length, sizeof length);
+        seq_patternSet.shuffle[p] = shuffle;
+        seq_patternSet.kitNr[p] = kitNr;
+        memcpy(savefileNames[p][PATTERN_NAMES], name, sizeof name);
+        return 0;
+    }
+    /* Keep it when the pattern changes, as loading a project does. */
+    seq_copyPatternToBackupBuffer(p);
+    return 1;
+}
+
 void lexy_engine_steps(uint8_t pattern, uint16_t out[LEXY_TRACKS][LEXY_STEPS / 16])
 {
     for (int t = 0; t < NUM_TRACKS; t++)
@@ -175,8 +282,17 @@ void lexy_engine_status(LexyStatus *out)
         out->step[t] = lexy_seq_step(t);
         out->muted[t] = seq_isTrackMuted(t);
         out->length[t] = seq_getTrackLength(t);
+        for (uint8_t s = 0; s < NUM_STEPS; s++) {
+            out->velocity[t][s] = seq_patternSet.seq_subStepPattern[seq_activePattern][t][s].volume & STEP_VOLUME_MASK;
+            out->flam[t][s] = seq_patternSet.seq_stepTiming[seq_activePattern][t][s].flam;
+        }
     }
     lexy_engine_steps(seq_activePattern, out->steps);
+    out->kit = menu_loadedPresetNr[CURRENT_KIT];
+    for (int k = 0; k < LEXY_KITS; k++) {
+        memcpy(out->kitNames[k], savefileNames[k][KIT_NAMES], 8);
+        out->kitNames[k][8] = 0;
+    }
 }
 
 uint16_t lexy_engine_num_params(void) { return NUM_PARAMS; }

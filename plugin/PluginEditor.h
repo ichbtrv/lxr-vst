@@ -14,6 +14,7 @@ public:
 private:
     juce::WebBrowserComponent::Options makeOptions();
     void chooseCard();
+    void chooseImport (bool kit);
 
     LexyProcessor& lexy;
     std::unique_ptr<juce::ZipFile> ui;

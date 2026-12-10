@@ -101,7 +101,10 @@ uint8_t midi_process_block;
 void uart_checkAndParse(void) {}
 void uart_clearFrontFifo(void) {}
 void uart_processMidi(void) {}
-void uart_sendFrontpanelByte(uint8_t d) { (void)d; }
+/* The sequencer's replies to the menu (step values, pattern info) loop straight back, as the
+   LXR-02's Uart.c does: front panel and sound engine are one chip. */
+void frontPanel_parseData(uint8_t data);
+void uart_sendFrontpanelByte(uint8_t d) { frontPanel_parseData(d); }
 void uart_sendFrontpanelSysExByte(uint8_t d) { (void)d; }
 void uart_sendMidi(MidiMsg m) { (void)m; }
 void usb_sendMidi(MidiMsg m) { (void)m; }

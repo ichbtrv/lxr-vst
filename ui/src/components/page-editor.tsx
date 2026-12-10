@@ -7,7 +7,7 @@ export function PageEditor({ page, state, title }: { page: Page; state: EngineSt
   return (
     <Tabs defaultValue={String(page.subs[0]?.sub ?? 0)} className="flex min-h-0 flex-col">
       <div className="flex items-stretch border-b">
-        {title && <div className="flex items-center gap-1.5 border-r px-3 text-[13px]">{title}</div>}
+        {title && <div className="flex items-center gap-1.5 border-r px-3 text-[14px]">{title}</div>}
         <TabsList className="border-b-0">
           {page.subs.map((s) => (
             <TabsTrigger key={s.sub} value={String(s.sub)}>

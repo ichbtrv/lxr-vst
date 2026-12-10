@@ -100,6 +100,18 @@ void lexy_menu_format(uint16_t param, uint8_t value, char out[48])
     snprintf(out, 48, "%.*s", end - start, buf + start);
 }
 
+/* menu_parseButton's Load page branch for SAVE_TYPE_KIT (USE_PATTERN_EDIT_BUFFER is 0). */
+void lexy_menu_load_kit(uint8_t slot)
+{
+    if (slot >= NUM_KIT_SLOTS) return;
+    menu_selectedPresetNr[SAVE_TYPE_KIT] = slot;
+    preset_loadDrumsetRam(slot, 0, 0);
+    menu_TargetVoiceGapIndex = getModTargetGapIndex(activeParameters[PAR_TARGET_LFO1 + menu_activeVoice]);
+    menu_loadedPresetNr[CURRENT_KIT] = slot;
+    preset_touchTimer(PRESET_KIT_TIMER);
+    seq_patternSet.kitNr[seq_activePattern] = slot;
+}
+
 /* Turns the encoder on one menu slot, as menu_parseEncoder() does in edit mode. */
 void lexy_menu_nudge(uint8_t page, uint8_t sub, uint8_t slot, int inc)
 {

@@ -16,7 +16,7 @@ export type Slot = {
 export type SubPage = { sub: number; label: string; slots: Slot[] }
 export type Page = { id: string; label: string; page: number; subs: SubPage[] }
 export type Track = { name: string; short: string; page: Page }
-export type Model = { tracks: Track[]; kitPages: Page[]; patterns: number; steps: number }
+export type Model = { tracks: Track[]; kitPages: Page[]; stepPage: Page; patterns: number; steps: number }
 
 export type EngineState = {
   ownsEngine: boolean
@@ -30,6 +30,10 @@ export type EngineState = {
   position?: number[]
   muted?: boolean[]
   length?: number[]
+  kit?: number
+  kitNames?: string[]
+  velocity?: number[][] // [track][step], active pattern
+  flam?: number[][] // [track][step]: 0 off, 1-5 x2 x3 x4 x6 x8
   values?: number[]
   texts?: string[]
 }
@@ -56,6 +60,11 @@ export const engine = {
   mute: (track: number, muted: boolean) => act("mute", track, muted ? 1 : 0),
   play: (run: boolean) => act("play", run ? 1 : 0),
   selectPattern: (pattern: number) => act("selectPattern", pattern),
+  selectStep: (pattern: number, track: number, step: number) => act("selectStep", pattern, track, step),
+  roll: (track: number, on: boolean) => act("roll", track, on ? 1 : 0),
   chooseCard: () => act("chooseCard"),
   resetKit: () => act("resetKit"),
+  loadKit: (slot: number) => act("loadKit", slot),
+  importKit: () => act("importKit"),
+  importPattern: () => act("importPattern"),
 }
