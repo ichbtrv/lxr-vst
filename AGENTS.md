@@ -4,27 +4,27 @@
   - Keep it short. Every line should prevent a mistake an agent would otherwise make.
 -->
 
-# lxr-vst
+# Lexy II
 
-vst port of lxr-02 drum machine by erika synths
+A personal VST3/AU drum machine plugin built from the LXR-02 desktop firmware. The repo is named lxr-vst; the product is Lexy II.
 
 What it is, who it's for, and the principles behind it: [`docs/PROJECT.md`](./docs/PROJECT.md).
 
-## What makes lxr-vst special?
+## What makes Lexy II special?
 
-TODO(maintainer): Who relies on this project and why. These are the things we never compromise on.
+It is the LXR-02's own engine, not a re-creation of it. The only user is the maintainer.
 
-### 1. TODO(maintainer): Principle name
+### 1. Sound like the hardware
 
-TODO(maintainer): What it means in practice and what it rules out.
+Never edit `engine/firmware/`. It is a byte-identical copy of upstream. Fix desktop differences in `engine/shim/` or `engine/host/`. Don't "improve" the DSP, retune it for other sample rates, or port it to C++.
 
-### 2. TODO(maintainer): Principle name, e.g. Performance
+### 2. Read the hardware's files
 
-TODO(maintainer): The specific regressions you've seen before and want agents to watch for.
+Kits, patterns and globals come from a card folder through the firmware's own preset code. Don't add a parallel preset format.
 
-### 3. TODO(maintainer): Surfaces / platforms
+### 3. Surfaces
 
-TODO(maintainer): Each surface (web, desktop, mobile, CLI, API…), what it is, and whether new features must support it.
+VST3, AU and Standalone for Apple Silicon macOS, all from one JUCE target. No Windows, Linux or Intel builds: x86 changes the sound (see the architecture traps).
 
 ## A note from the maintainers
 
@@ -34,14 +34,15 @@ The rest of this document is good defaults, not hard rules. The developer's inst
 
 ## Terminology
 
-- **you** = the agent reading this file. **we / maintainers** = TODO(maintainer): names or team. **user** = TODO(maintainer): who uses the product.
+- **you** = the agent reading this file. **we / maintainers** = the developer, ichbtrv. **user** = the same person, using the plugin in a DAW.
 - Domain terms: [`docs/internals/00_glossary.md`](./docs/internals/00_glossary.md). This is the only glossary. Never create a root `GLOSSARY.md`, even if a tool defaults to one.
 
 ## Ways to hurt yourself
 
-TODO(maintainer): The few destructive mistakes that are easy to make here. Be specific about the safe alternative.
-
-1. **TODO(maintainer): Hazard.** What not to do, why, and what to do instead.
+1. **Don't run `flash` or `flash_full` from `lxr-desktop-app-main/`.** They write to real hardware, and `flash_full` overwrites the bootloader. Nothing here needs flashing.
+2. **Don't edit `engine/firmware/` or `lxr-desktop-app-main/`.** One is the upstream copy the plugin compiles, the other is the git-ignored upstream project it came from. Changes go in `engine/shim/` or `engine/host/`.
+3. **Don't point the plugin at the real SD card.** The firmware's preset code writes to the card folder. Use a copy.
+4. **Don't use "LXR" or "Erica Synths" as a product name.** They are trademarks the GPL doesn't cover. See [`docs/PROJECT.md`](./docs/PROJECT.md#licence-and-naming).
 
 ## Git rules
 
@@ -57,8 +58,8 @@ Local git hooks in `.githooks/` enforce these. They are managed by `ichbtrv-init
 
 The most common defect is a change that works on the path you tested and is missing everywhere else. Before calling work done, walk this list and say which entries applied:
 
-- **Entry points.** TODO(maintainer): All the ways a user reaches a feature (views, settings, shortcuts, CLI flags…).
-- **Clients / platforms.** TODO(maintainer): List them, and where shared logic lives.
+- **Entry points.** Host MIDI (notes, CCs), host transport, the editor (card folder), and saved plugin state.
+- **Clients / platforms.** VST3, AU and Standalone share `plugin/` and `engine/`. Build all three.
 - **Reverse states.** Every way in needs a way out and a way to see it (enable/disable, open/close). A one-way door is a bug.
 - **Docs.** Check whether the change makes existing guidance inaccurate. See [Documentation](#documentation).
 
@@ -68,11 +69,11 @@ See [`docs/operations/00_development.md`](./docs/operations/00_development.md) f
 
 - **Process lifecycle:** Start dev servers and builds from your own shell so they exit with your session. Never detach (`nohup`, `setsid`, `tmux`, etc.) unless asked.
 - **Stopping processes:** Kill only a PID you captured at spawn or the confirmed owner of your port. Never kill by name/pattern.
-- **Test data:** TODO(maintainer): Where it comes from, copy vs symlink, which files.
+- **Test data:** Card folders are copies of the LXR's SD card. Copy them, never symlink.
 
 ## Verifying
 
-- TODO(maintainer): The commands to run before handing back (tests, typecheck, lint), and which ones CI owns.
+- `cmake --build build -j && ctest --test-dir build --output-on-failure`. CI runs the same on every push to `main` and every PR.
 - Follow [`docs/internals/02_testing.md`](./docs/internals/02_testing.md) for what to test and how to prove a bug fix (a test that fails before the fix). No sleeps or polling in tests.
 
 ## Pull requests
@@ -128,11 +129,15 @@ One or two sentences: what this area is responsible for.
 ## Plans and work artifacts
 
 - Don't commit implementation plans, research notes, or scratch files.
-- TODO(maintainer): Where active work is tracked (issues, project board).
 
 ## Where code lives
 
-- TODO(maintainer): `path/` — what it does; key patterns; doc to read first.
+- `engine/firmware/` — unmodified upstream engine sources. Read [ADR 0001](./docs/internals/adr/0001-compile-firmware-unchanged.md).
+- `engine/shim/`, `engine/host/` — desktop stand-ins for the hardware and the engine's C API. Read [`01_architecture.md`](./docs/internals/01_architecture.md).
+- `engine/tools/` — render tool and tests.
+- `plugin/` — the JUCE processor and editor.
+- `.github/workflows/` — CI and releases. Read [`01_release.md`](./docs/operations/01_release.md).
+- `lxr-desktop-app-main/` — git-ignored upstream firmware project, kept outside the repo as the reference.
 
 ### Internal docs by area
 
@@ -146,11 +151,13 @@ Read the matching doc before changing code in that area.
 | Testing           | [`02_testing.md`](./docs/internals/02_testing.md)               |
 | Scripts           | [`03_scripts.md`](./docs/internals/03_scripts.md)               |
 | Local development | [`00_development.md`](./docs/operations/00_development.md)      |
+| Releasing         | [`01_release.md`](./docs/operations/01_release.md)              |
 
 ## Taste
 
 - Complexity belongs at the boundaries. Core logic stays pure, UI stays dumb.
 - Inferred types over annotations. `any` is the enemy.
 - Default to no comment. Write one only for a constraint, external quirk, or invariant the code can't show.
-- TODO(maintainer): Project-specific patterns and framework rules.
+- The engine is reached only through `lexy_engine.h`. The plugin never includes firmware headers.
+- The audio thread doesn't allocate or touch files. Engine reboots (card folder changes) happen with processing suspended.
 - If a rule here fights the task in front of you, say so loudly and get a human sign-off before breaking it.

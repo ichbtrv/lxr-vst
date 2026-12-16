@@ -1,0 +1,55 @@
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: lts/*
+          cache: npm
+          cache-dependency-path: ui/package-lock.json
+
+      - uses: actions/cache@v6
+        with:
+          path: build/_deps
+          key: juce-${{ runner.os }}-${{ hashFiles('CMakeLists.txt') }}
+
+      - name: Configure
+        run: cmake -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_ARCHITECTURES=arm64
+
+      - name: Build
+        run: cmake --build build -j 4
+
+      - name: Test
+        run: ctest --test-dir build --output-on-failure
+
+      - name: Check the tag matches the project version
+        run: |
+          version=$(sed -n 's/^project(LexyII VERSION \([0-9.]*\).*/\1/p' CMakeLists.txt)
+          test "v$version" = "$GITHUB_REF_NAME" || { echo "Tag $GITHUB_REF_NAME does not match project version $version"; exit 1; }
+
+      - name: Package
+        run: |
+          out=build/plugin/LexyII_artefacts/Release
+          mkdir -p dist
+          for bundle in "$out/VST3/Lexy II.vst3" "$out/AU/Lexy II.component" "$out/Standalone/Lexy II.app"; do
+            codesign --force --deep --sign - "$bundle"
+          done
+          ditto -c -k --keepParent "$out/VST3/Lexy II.vst3" "dist/Lexy-II-$GITHUB_REF_NAME-VST3.zip"
+          ditto -c -k --keepParent "$out/AU/Lexy II.component" "dist/Lexy-II-$GITHUB_REF_NAME-AU.zip"
+          ditto -c -k --keepParent "$out/Standalone/Lexy II.app" "dist/Lexy-II-$GITHUB_REF_NAME-Standalone.zip"
+
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" dist/*.zip --title "Lexy II $GITHUB_REF_NAME" --generate-notes
