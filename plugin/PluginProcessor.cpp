@@ -13,7 +13,6 @@ constexpr uint8_t midiClock = 0xF8;
 constexpr uint8_t midiStart = 0xFA;
 constexpr uint8_t midiStop = 0xFC;
 constexpr uint8_t syncToMidi = 2;
-constexpr double clocksPerQuarter = 24.0;
 }
 
 LexyProcessor::LexyProcessor()
@@ -127,7 +126,10 @@ void LexyProcessor::addTransportClock (int numSamples)
     if (playing != hostWasPlaying)
     {
         if (playing)
+        {
             lexy_engine_set_sync (2);
+            hostClock.reset();
+        }
         const uint8_t msg = playing ? midiStart : midiStop;
         queue (engineConsumed, &msg, 1);
         hostWasPlaying = playing;
@@ -140,15 +142,8 @@ void LexyProcessor::addTransportClock (int numSamples)
     if (! ppq.hasValue() || ! bpm.hasValue() || *bpm <= 0.0)
         return;
 
-    // One MIDI clock every 1/24 quarter note that falls inside this block.
-    const double quartersPerSample = *bpm / (60.0 * hostRate);
-    const double startClock = *ppq * clocksPerQuarter;
-    const double endClock = startClock + numSamples * quartersPerSample * clocksPerQuarter;
-    for (double c = std::ceil (startClock); c < endClock; c += 1.0)
-    {
-        const double offset = (c - startClock) / (quartersPerSample * clocksPerQuarter);
-        queue (engineConsumed + offset * ratio, &midiClock, 1);
-    }
+    hostClock.block (*ppq, *bpm, hostRate, numSamples,
+                     [this] (double offset) { queue (engineConsumed + offset * ratio, &midiClock, 1); });
 }
 
 void LexyProcessor::post (const EngineCommand& command)

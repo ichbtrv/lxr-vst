@@ -56,3 +56,6 @@ target_link_libraries(LexyII
         juce::juce_recommended_config_flags
         juce::juce_recommended_lto_flags
         juce::juce_recommended_warning_flags)
+
+add_executable(host_clock_test HostClockTest.cpp)
+add_test(NAME host_transport_clock_does_not_drift COMMAND host_clock_test)

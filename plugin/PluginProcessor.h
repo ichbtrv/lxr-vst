@@ -1,5 +1,6 @@
 #pragma once
 
+#include "HostClock.h"
 #include "lexy_engine.h"
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <array>
@@ -120,6 +121,7 @@ private:
     std::vector<TimedBytes> events;
 
     bool hostWasPlaying = false;
+    HostClock hostClock;
 
     static constexpr int commandCapacity = 256;
     juce::AbstractFifo commandFifo { commandCapacity };

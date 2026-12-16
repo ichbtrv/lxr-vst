@@ -15,6 +15,7 @@ Tests live with the engine and run through CTest. CI runs them on every push and
 - **The engine through its C API** ([`lexy_engine.h`](../../engine/host/lexy_engine.h), [`menu_bridge.h`](../../engine/host/menu_bridge.h)): rendering, MIDI, sync, and the editing the UI does (steps, parameters, saved state). Tests are small C programs in [`engine/tools/`](../../engine/tools), registered with `add_test` in [`engine/CMakeLists.txt`](../../engine/CMakeLists.txt).
 - **Not the firmware's internals** one function at a time. The firmware copy is upstream code. Test what the plugin relies on.
 - The UI is type-checked by its build (`tsc --noEmit` runs before `vite build`). Check how it looks and behaves in the Standalone app.
+- Plugin logic that doesn't need JUCE lives in plain headers and gets a test next to it, as [`HostClockTest.cpp`](../../plugin/HostClockTest.cpp) does for the host transport clock.
 - The plugin wrapper is checked by building it and loading it in a host. TODO(maintainer): add `auval -v aumu Lxy2 Ichb` or pluginval to CI if wrapper bugs show up.
 
 ## Proving a bug fix
