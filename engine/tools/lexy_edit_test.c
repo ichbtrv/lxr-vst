@@ -172,6 +172,15 @@ int main(void)
     CHECK(st.activePattern == 0 && st.steps[2][0] == 0x0F0F, "after switching back: pattern %u bits %04x", st.activePattern, st.steps[2][0]);
     unlink(kitPath); unlink(patPath); unlink(badPath); rmdir(dir);
 
+    /* The status shows the active pattern's own steps, whichever pattern that is. */
+    for (uint8_t p = 1; p < 64; p += 9) {
+        lexy_engine_select_pattern(p);
+        lexy_engine_toggle_step(p, 3, p % 16);
+        lexy_engine_status(&st);
+        CHECK(st.activePattern == p && st.steps[3][0] == 1u << (p % 16), "pattern %u shows bits %04x", st.activePattern, st.steps[3][0]);
+    }
+    lexy_engine_select_pattern(0);
+
     /* Saved state brings back steps and parameters. */
     uint8_t *saved = malloc(lexy_engine_state_size());
     const uint8_t savedVolume = lexy_engine_param(param);

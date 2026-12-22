@@ -88,5 +88,9 @@ add_executable(lexy_card_test tools/lexy_card_test.c)
 target_link_libraries(lexy_card_test PRIVATE lexy_engine)
 add_test(NAME boots_from_card_and_project_folders COMMAND lexy_card_test)
 
+add_executable(lexy_output_test tools/lexy_output_test.c)
+target_link_libraries(lexy_output_test PRIVATE lexy_engine)
+add_test(NAME voices_reach_their_outputs COMMAND lexy_output_test)
+
 add_test(NAME engine_renders_audio
     COMMAND lexy_render ${CMAKE_CURRENT_BINARY_DIR}/smoke.wav)

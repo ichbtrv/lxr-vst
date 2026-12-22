@@ -1,5 +1,6 @@
 #include "lexy_engine.h"
 
+#include "main.h"
 #include "Soundengine/Soundengine.h"
 #include "Soundengine/Sequencer/sequencer.h"
 #include "Soundengine/MIDI/MidiParser.h"
@@ -24,7 +25,6 @@ int8_t lexy_seq_step(uint8_t track);
 #define TICK_RATE 4000.0
 
 extern volatile uint32_t systick_ticks;
-extern GPIO_TypeDef lexy_gpio[11];
 void mixer_calcNextSampleBlock(int16_t *output, int16_t *output2);
 
 static double tick_acc;
@@ -39,11 +39,24 @@ static void map_null_parameters(void)
             parameterArray[i].ptr = &unmapped_parameter;
 }
 
-static void boot_from_card(void)
+/* The firmware sends a loaded kit to the voices one parameter per audio block, which takes about
+   0.36 s. Finish that here, so the first notes after booting or opening a session sound right. */
+static void settle_parameters(void)
 {
-    /* Mirrors the sd_card_ok branch of main() with LOAD_PROJECT_ON_BOOT off. */
+    for (int i = 0; i < END_OF_SOUND_PARAMETERS; i++)
+        preset_morph_tick();
+}
+
+static void load_globals(void)
+{
     if (!preset_loadGlobals())
         preset_createGlobals();
+}
+
+/* Loads the project in the current folder. */
+static void boot_from_project_folder(void)
+{
+    load_globals();
     for (uint8_t i = 0; i < NUM_KIT_SLOTS; i++)
         preset_loadDrumsetSD(i, 0);
     morphParameters = mainParameters[0];
@@ -51,9 +64,6 @@ static void boot_from_card(void)
     for (uint8_t i = 0; i < NUM_KIT_SLOTS; i++)
         preset_loadPatternSD(i);
     seq_copyPatternToBackupBuffer(0);
-    for (uint8_t i = 0; i < NUM_KIT_SLOTS; i++)
-        preset_loadProjectNames(i);
-    f_chdir("/proj00");
     for (uint8_t i = 0; i < NUM_KIT_SLOTS; i++)
         preset_loadSongSD(i);
     if (activeParameters[PAR_PATTERN_MODE] == 1) {
@@ -63,8 +73,37 @@ static void boot_from_card(void)
     }
 }
 
-/* A whole card has project folders; the hardware plays proj00 at power-on. A single project
-   folder (as packs ship them) holds what proj00 would. */
+/* Mirrors the sd_card_ok branch of main(): the last used project, then the edits autosaved in
+   the card's tmp folder. */
+static void boot_from_card(void)
+{
+    f_chdir("/proj00");
+    load_globals();
+    morphParameters = mainParameters[0];
+    for (uint8_t i = 0; i < NUM_KIT_SLOTS; i++)
+        preset_loadProjectNames(i);
+
+    uint8_t project;
+    preset_loadLastUsedProjectNrFromSD(&project);
+    /* The firmware indexes its name table with this number unchecked. */
+    if (project >= NUM_KIT_SLOTS) project = 0;
+    if (preset_loadProject(project, 0) == FR_OK) {
+        menu_loadedPresetNr[CURRENT_PROJECT] = menu_selectedPresetNr[SAVE_TYPE_PROJECT] = project;
+    } else {
+        /* The hardware stays empty when a project has no prj.nfo. Play proj00 instead. */
+        f_chdir("/proj00");
+        boot_from_project_folder();
+    }
+
+    preset_initTmpFolder();
+    loadTmpFolderFiles();
+    preset_LoadTmpKit();
+    preset_LoadTmpPat();
+    preset_resetAllSaveTimers();
+}
+
+/* A whole card has project folders; the hardware opens the last used one at power-on. A single
+   project folder (as packs ship them) holds what one of those would. */
 enum { NOT_A_CARD, WHOLE_CARD, PROJECT_FOLDER };
 static int card_kind(const char *root)
 {
@@ -88,8 +127,9 @@ int lexy_engine_init(const char *card_root)
     const int kind = card_kind(card_root);
     if (kind != NOT_A_CARD) {
         lexy_fs_set_root(card_root);
-        if (kind == WHOLE_CARD) f_chdir("/proj00");
-        boot_from_card();
+        if (kind == WHOLE_CARD) boot_from_card();
+        else boot_from_project_folder();
+        settle_parameters();
         return 1;
     }
     copyClear_clearCurrentPattern();
@@ -98,6 +138,7 @@ int lexy_engine_init(const char *card_root)
     /* Without a card the firmware leaves this NULL and morphing reads address 0, which is
        mapped memory on the STM32 but not here. */
     morphParameters = mainParameters[0];
+    settle_parameters();
     return 0;
 }
 
@@ -109,10 +150,10 @@ void lexy_engine_midi(const uint8_t *bytes, int count)
 
 void lexy_engine_set_outputs(int main_connected, int aux_connected)
 {
-    /* mixer.c reads the jack switches (switch_*_Pin there): L1/R1 on GPIOD pins 6/7,
-       L2/R2 on GPIOB pins 3/4. A set bit means a cable is in. */
-    lexy_gpio[3].IDR = main_connected ? (GPIO_PIN_6 | GPIO_PIN_7) : 0;
-    lexy_gpio[1].IDR = aux_connected ? (GPIO_PIN_3 | GPIO_PIN_4) : 0;
+    /* The jack switches mixer.c reads. A set bit means a cable is in. The pins are the ones in
+       the firmware's main.h; the comment in mixer.c lists older ones. */
+    switch_l1_GPIO_Port->IDR = switch_r1_GPIO_Port->IDR = main_connected ? (switch_l1_Pin | switch_r1_Pin) : 0;
+    switch_l2_GPIO_Port->IDR = switch_r2_GPIO_Port->IDR = aux_connected ? (switch_l2_Pin | switch_r2_Pin) : 0;
 }
 
 void lexy_engine_set_sync(uint8_t mode) { seq_setExtSync(mode); }
@@ -265,11 +306,12 @@ int lexy_engine_import_pattern(const char *path)
     return 1;
 }
 
+/* NUM_PATTERN is an unparenthesised 16*4. */
 void lexy_engine_steps(uint8_t pattern, uint16_t out[LEXY_TRACKS][LEXY_STEPS / 16])
 {
     for (int t = 0; t < NUM_TRACKS; t++)
         for (int b = 0; b < NUM_BARS; b++)
-            out[t][b] = seq_patternSet.seq_mainSteps[b][pattern % NUM_PATTERN][t];
+            out[t][b] = seq_patternSet.seq_mainSteps[b][pattern % (NUM_PATTERN)][t];
 }
 
 void lexy_engine_status(LexyStatus *out)
@@ -326,8 +368,15 @@ int lexy_engine_load_state(const uint8_t *data, size_t size)
         return 0;
     memcpy(activeParameters, data + sizeof h, NUM_PARAMS);
     memcpy(&seq_patternSet, data + sizeof h + NUM_PARAMS, sizeof(PatternSet));
+    /* The state doesn't say which pattern was active, and the card may have booted into any.
+       Open on the first one, and keep it when the pattern changes. */
+    menu_playedPattern = menu_shownPattern = seq_activePattern = seq_pendingPattern = 0;
+    menu_selectedPresetNr[SAVE_TYPE_PATTERN] = 0;
+    frontPanel_sendData(SEQ_CC, SEQ_SET_SHOWN_PATTERN, 0);
+    seq_copyPatternToBackupBuffer(0);
     /* The same calls the firmware makes after loading a kit and the globals from the card. */
     preset_sendDrumsetParameters();
     menu_sendAllGlobals();
+    settle_parameters();
     return 1;
 }
