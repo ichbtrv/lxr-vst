@@ -13,9 +13,10 @@ extern "C" {
 #define LEXY_ENGINE_RATE 44140.0
 
 /* Boots the engine like the hardware does, from card_root: a copy of the LXR's SD card (it
-   plays proj00, as the hardware does at power-on) or one project folder from a card (glo.cfg,
-   NN-NAME.snd, NN-NAME.pat, any case). NULL or any other folder boots with the init kit and
-   empty patterns. Returns 1 if it booted from the folder. */
+   opens the last used project and the autosaved edits, as the hardware does at power-on) or
+   one project folder from a card (glo.cfg, NN-NAME.snd, NN-NAME.pat, any case). NULL or any
+   other folder boots with the init kit and empty patterns. Returns 1 if it booted from the
+   folder. */
 int lexy_engine_init(const char *card_root);
 /* Whether a folder is a card copy or a project folder lexy_engine_init can boot from. */
 int lexy_engine_is_card(const char *folder);
