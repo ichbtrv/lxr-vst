@@ -1,5 +1,5 @@
-/* Booting from the folders people have: a copy of a whole card (it plays proj00, like the
-   hardware at power-on) or one project folder as packs ship them, with the FAT-style upper-case
+/* Booting from the folders people have: a copy of a whole card (it plays the last used
+   project and the autosaved edits, like the hardware at power-on) or one project folder as packs ship them, with the FAT-style upper-case
    names a card gets. Anything else is not a card. */
 #include "lexy_engine.h"
 #include "menu_bridge.h"
@@ -21,16 +21,8 @@ static void write_file(const char *path, const void *data, size_t size)
     fclose(f);
 }
 
-/* A project's kit 00 and pattern 00, named as the hardware saves them. */
-static void write_project(const char *dir, const uint8_t *kit, uint16_t kickBits)
+static void write_pattern_data(FILE *f, uint16_t kickBits)
 {
-    char path[512];
-    snprintf(path, sizeof path, "%s/00-CARDK.SND", dir);
-    write_file(path, kit, 8 + SOUND_PARAMS);
-
-    snprintf(path, sizeof path, "%s/00-CARDK.PAT", dir);
-    FILE *f = fopen(path, "wb");
-    fwrite("CARDK   PatV03", 1, 14, f);
     for (int t = 0; t < LEXY_TRACKS; t++) {
         uint8_t steps[LEXY_STEPS * 7] = {0}, timing[LEXY_STEPS] = {0};
         for (int s = 0; s < LEXY_STEPS; s++) { steps[s * 7] = 0x80 | 100; steps[s * 7 + 1] = 127; steps[s * 7 + 2] = 60; }
@@ -41,10 +33,51 @@ static void write_project(const char *dir, const uint8_t *kit, uint16_t kickBits
         for (int b = 0; b < 4; b++) { const uint16_t bits = t == 0 && b == 0 ? kickBits : 0; fwrite(&bits, 2, 1, f); }
     const uint8_t tail[1 + LEXY_TRACKS + 1] = {0, 16, 16, 16, 16, 16, 16, 16, 0};
     fwrite(tail, 1, sizeof tail, f);
+}
+
+/* A project's kit 00 and pattern 00, named as the hardware saves them. */
+static void write_project(const char *dir, const uint8_t *kit, uint16_t kickBits)
+{
+    char path[512];
+    snprintf(path, sizeof path, "%s/00-CARDK.SND", dir);
+    write_file(path, kit, 8 + SOUND_PARAMS);
+
+    snprintf(path, sizeof path, "%s/00-CARDK.PAT", dir);
+    FILE *f = fopen(path, "wb");
+    fwrite("CARDK   PatV03", 1, 14, f);
+    write_pattern_data(f, kickBits);
     fclose(f);
 
     snprintf(path, sizeof path, "%s/PRJ.NFO", dir);
     write_file(path, "CARDK   ", 8);
+}
+
+/* What the hardware autosaves in the card's tmp folder: the current kit and pattern. */
+static void write_autosave(const char *dir, const uint8_t *params, uint8_t kitNr, uint8_t pattern, uint16_t kickBits)
+{
+    char path[512];
+    snprintf(path, sizeof path, "%s/TMP.SND", dir);
+    FILE *f = fopen(path, "wb");
+    fwrite(&kitNr, 1, 1, f);
+    fwrite(params, 1, SOUND_PARAMS, f);
+    fclose(f);
+
+    snprintf(path, sizeof path, "%s/TMP.PAT", dir);
+    f = fopen(path, "wb");
+    fwrite(&pattern, 1, 1, f);
+    write_pattern_data(f, kickBits);
+    fclose(f);
+}
+
+static int peak(int blocks)
+{
+    int16_t a[LEXY_BLOCK * 2], b[LEXY_BLOCK * 2];
+    int p = 0;
+    while (blocks-- > 0) {
+        lexy_engine_render(a, b);
+        for (int i = 0; i < LEXY_BLOCK * 2; i++) if (abs(a[i]) > p) p = abs(a[i]);
+    }
+    return p;
 }
 
 int main(void)
@@ -76,7 +109,7 @@ int main(void)
     write_file(second, kit, 8 + SOUND_PARAMS);
     memcpy(kit, "CARDK   ", 8);
     kit[8 + volume] = 99;
-    write_project(proj01, kit, 0x0101); /* not played at power-on */
+    write_project(proj01, kit, 0x0101); /* not the last used project */
     kit[8 + volume] = 55;
     write_project(project, kit, 0x00FF);
 
@@ -95,6 +128,64 @@ int main(void)
     lexy_menu_load_kit(0);
     lexy_engine_status(&st);
     CHECK(st.kit == 0 && lexy_engine_param(volume) == 33, "switching back: kit %u volume %u", st.kit, lexy_engine_param(volume));
+
+    /* The hardware opens the project in proj.idx, the last one used. */
+    char index[300], tmp[300];
+    snprintf(index, sizeof index, "%s/PROJ.IDX", card);
+    snprintf(tmp, sizeof tmp, "%s/TMP", card);
+    write_file(index, "\x01", 1);
+    CHECK(lexy_engine_init(card), "card with proj.idx not booted");
+    lexy_engine_status(&st);
+    CHECK(lexy_engine_param(volume) == 99, "last used project: kit volume %u, wanted proj01's 99", lexy_engine_param(volume));
+    CHECK(st.steps[0][0] == 0x0101, "last used project: pattern bits %04x, wanted proj01's 0101", st.steps[0][0]);
+    uint8_t *session = malloc(lexy_engine_state_size());
+    lexy_engine_save_state(session);
+
+    /* Then it brings back the edits it autosaved, at once: the volume of 0 is heard (as
+       silence) from the first hit. */
+    kit[8 + volume] = 0;
+    write_autosave(tmp, kit + 8, 1, 2, 0x0F0F);
+    CHECK(lexy_engine_init(card), "card with autosave not booted");
+    lexy_engine_status(&st);
+    CHECK(lexy_engine_param(volume) == 0 && st.kit == 1, "autosave: kit %u volume %u", st.kit, lexy_engine_param(volume));
+    CHECK(st.activePattern == 2 && st.steps[0][0] == 0x0F0F, "autosave: pattern %u bits %04x", st.activePattern, st.steps[0][0]);
+    peak(20);
+    lexy_engine_trigger(0, 127);
+    int p = peak(100);
+    CHECK(p == 0, "autosaved volume 0 peaks at %d", p);
+    uint8_t *quiet = malloc(lexy_engine_state_size());
+    lexy_engine_save_state(quiet);
+
+    /* A saved session opens on its first pattern whatever the card autosaved, sounds right at
+       once, and keeps that pattern when another one is picked. */
+    CHECK(lexy_engine_load_state(session, lexy_engine_state_size()), "session rejected");
+    lexy_engine_status(&st);
+    CHECK(st.activePattern == 0 && st.steps[0][0] == 0x0101, "session: pattern %u bits %04x", st.activePattern, st.steps[0][0]);
+    peak(20);
+    lexy_engine_trigger(0, 127);
+    p = peak(100);
+    CHECK(p > 1000, "session volume 99 peaks at %d", p);
+    CHECK(lexy_engine_load_state(quiet, lexy_engine_state_size()), "quiet session rejected");
+    peak(20);
+    lexy_engine_trigger(0, 127);
+    p = peak(100);
+    CHECK(p == 0, "session volume 0 peaks at %d", p);
+    free(quiet);
+    CHECK(lexy_engine_load_state(session, lexy_engine_state_size()), "session rejected again");
+    lexy_engine_select_pattern(1);
+    lexy_engine_select_pattern(0);
+    lexy_engine_status(&st);
+    CHECK(st.steps[0][0] == 0x0101, "session pattern after switching back: %04x", st.steps[0][0]);
+    free(session);
+
+    /* A damaged index falls back to the first project. */
+    char autosaved[320];
+    snprintf(autosaved, sizeof autosaved, "%s/TMP.SND", tmp); unlink(autosaved);
+    snprintf(autosaved, sizeof autosaved, "%s/TMP.PAT", tmp); unlink(autosaved);
+    write_file(index, "\xC8", 1);
+    CHECK(lexy_engine_init(card), "card with a damaged proj.idx not booted");
+    CHECK(lexy_engine_param(volume) == 33, "damaged proj.idx: kit volume %u, wanted proj00's 33", lexy_engine_param(volume));
+    kit[8 + volume] = 55;
 
     CHECK(lexy_engine_is_card(project) && lexy_engine_init(project), "project folder not booted");
     lexy_engine_status(&st);
