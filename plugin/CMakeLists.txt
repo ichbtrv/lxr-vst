@@ -4,6 +4,7 @@ juce_add_plugin(LexyII
     BUNDLE_ID com.ichbtrv.lexy-ii
     PLUGIN_MANUFACTURER_CODE Ichb
     PLUGIN_CODE Lxy2
+    ICON_BIG ${CMAKE_CURRENT_SOURCE_DIR}/icon.png
     FORMATS VST3 AU Standalone
     IS_SYNTH TRUE
     NEEDS_MIDI_INPUT TRUE
