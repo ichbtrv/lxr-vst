@@ -34,7 +34,7 @@ LexyEditor::LexyEditor (LexyProcessor& p)
     addAndMakeVisible (browser);
     const auto dev = devServer();
     browser.goToURL (dev.isNotEmpty() ? dev : juce::WebBrowserComponent::getResourceProviderRoot());
-    setSize (1040, 600);
+    setSize (1280, 720);
 }
 
 juce::WebBrowserComponent::Options LexyEditor::makeOptions()
