@@ -99,7 +99,7 @@ function KitPicker({ state }: { state: EngineState }) {
     <DropdownMenu>
       <DropdownMenuTrigger className="flex flex-col justify-center border-l px-4 text-left outline-none hover:bg-grid">
         <span className="text-[11px] text-muted">Kit</span>
-        <span className="max-w-36 truncate text-[16px] leading-tight font-medium">
+        <span className="max-w-60 truncate text-[16px] leading-tight font-medium">
           {String(kit + 1).padStart(2, "0")} {label(kit)}
         </span>
       </DropdownMenuTrigger>
@@ -128,7 +128,7 @@ function CardMenu({ card }: { card: string }) {
     <DropdownMenu>
       <DropdownMenuTrigger className="flex flex-col justify-center border-l px-4 text-left outline-none hover:bg-grid">
         <span className="text-[11px] text-muted">Card</span>
-        <span className="max-w-40 truncate text-[16px] leading-tight font-medium">{card || "Init kit"}</span>
+        <span className="max-w-72 truncate text-[16px] leading-tight font-medium">{card || "Init kit"}</span>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">
         <DropdownMenuLabel>{card ? `Card folder: ${card}` : "No card folder"}</DropdownMenuLabel>
@@ -199,7 +199,7 @@ export default function App() {
           onSelectStep={selectStep}
         />
 
-        <div className="grid min-h-0 flex-1 grid-cols-[3fr_2fr]">
+        <div className="grid min-h-0 flex-1 grid-cols-2">
           <div className="border-r">
             <PageEditor
               key={track}
