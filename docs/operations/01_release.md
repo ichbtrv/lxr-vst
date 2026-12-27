@@ -18,5 +18,6 @@ Releases are built by [`.github/workflows/release.yml`](../../.github/workflows/
 
 - **The tag has to match the CMake version**, or the workflow fails before publishing.
 - **Builds are not notarized.** macOS quarantines downloaded bundles. Clear it with `xattr -dr com.apple.quarantine "Lexy II.component"` (same for the VST3 and the app).
+- **Every zip carries a `Licences` folder.** The GPL and AGPL require the licence text to travel with the binaries, so keep it when changing the packaging step.
 - **Both workflows need Node.** CMake builds the web UI with npm (`npm ci` from `ui/package-lock.json`), so the workflows install the current LTS Node before configuring.
 - **CI** ([`ci.yml`](../../.github/workflows/ci.yml)) builds and tests every push to `main` and every pull request, on the same runner image as releases.

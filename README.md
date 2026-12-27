@@ -18,4 +18,4 @@ A personal VST3/AU drum machine plugin for Apple Silicon Macs, built from the op
 
 ## Licence
 
-Licensed under GPL-3.0-only, like the firmware it is built from ([`engine/firmware/LICENSE`](engine/firmware/LICENSE)). "Erica Synths", "LXR" and "LXR-02" are trademarks of Erica Synths. This project is not affiliated with or endorsed by Erica Synths.
+Licensed under GPL-3.0-only, like the firmware it is built from ([`engine/firmware/LICENSE`](engine/firmware/LICENSE)). The plugin builds also include [JUCE](https://juce.com), used under the [AGPLv3](licenses/AGPL-3.0.txt). "Erica Synths", "LXR" and "LXR-02" are trademarks of Erica Synths. This project is not affiliated with or endorsed by Erica Synths.
